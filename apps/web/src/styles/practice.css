@@ -9,6 +9,7 @@
 
 .bar {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
@@ -59,6 +60,8 @@
 /* The session header: back, title, how the run goes, inputs and options. It measures itself, so its
    breakpoints below are in rem and follow Large print. */
 .session-bar {
+  position: relative;
+  z-index: 10;
   container: session-bar / inline-size;
   gap: var(--space-3);
   min-height: 3.25rem;
@@ -265,6 +268,8 @@
 /* ---- Controls: one bar under the header (P5-09) ---- */
 
 .session-controls {
+  position: relative;
+  z-index: 9;
   gap: var(--space-2) var(--space-4);
 }
 
@@ -516,6 +521,7 @@ label.check {
 
 /* "Moved up an octave to fit your keyboard" (P4-07). */
 .practice-note {
+  flex: none;
   margin: 0;
   padding: var(--space-1) max(var(--space-3), env(safe-area-inset-left));
   border-bottom: 1px solid var(--line);
@@ -566,6 +572,7 @@ label.check {
   inset: 0;
   display: grid;
   place-items: center;
+  overflow: hidden;
   pointer-events: none;
   z-index: 1;
 }
@@ -578,6 +585,11 @@ label.check {
   color: var(--accent);
   text-shadow: 0 0.04em 0.3em color-mix(in srgb, var(--accent) 35%, transparent);
   animation: countdown-pop 1s var(--ease) forwards;
+}
+
+.ot-score-panel ~ .practice-canvas-wrap .countdown__number,
+.ot-sheet-panel ~ .practice-canvas-wrap .countdown__number {
+  font-size: clamp(4.5rem, 22vmin, 10rem);
 }
 
 @keyframes countdown-pop {

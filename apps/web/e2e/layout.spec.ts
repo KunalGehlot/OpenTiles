@@ -208,3 +208,80 @@ test('the piece keeps its name beside the step at ⅓ width (P5-09)', async ({ p
   expect(title?.width ?? 0).toBeGreaterThan(40);
   await expect(page.locator('.stat--step-short')).toHaveText(/^1\/\d+$/);
 });
+
+test('the score and sheet views do not overlap bars or the keyboard on iPad sizes', async ({
+  page,
+}) => {
+  await page.goto('./#/practice/catalogue/hall-of-the-mountain-king');
+  await expect(page.locator('canvas')).toBeVisible();
+  // Simulate the iPad shell's status-bar safe-area inset at the top of the header.
+  await page.addStyleTag({ content: '.session-bar { padding-top: 24px !important; }' });
+
+  const viewports = [
+    { width: 1024, height: 768 },
+    { width: 375, height: 810 },
+    { width: 820, height: 500 },
+  ];
+
+  for (const vp of viewports) {
+    await page.setViewportSize(vp);
+    for (const tab of ['Score', 'Sheet'] as const) {
+      await page.getByRole('group', { name: 'View' }).getByRole('button', { name: tab }).click();
+      await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({
+        timeout: 20_000,
+      });
+      await page.waitForTimeout(250);
+
+      const report = await page.evaluate(() => {
+        const main = document.querySelector('main');
+        const children = [...(main?.children ?? [])]
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return { cls: el.className, top: r.top, bottom: r.bottom, height: r.height };
+          })
+          .filter((c) => c.height > 0);
+        const childOverlaps: string[] = [];
+        for (let i = 0; i < children.length - 1; i++) {
+          const cur = children[i];
+          const next = children[i + 1];
+          if (cur && next && cur.bottom > next.top + 1) {
+            childOverlaps.push(`${cur.cls} (${cur.bottom}) > ${next.cls} (${next.top})`);
+          }
+        }
+        const barOverflows: string[] = [];
+        for (const bar of document.querySelectorAll('.bar')) {
+          const br = bar.getBoundingClientRect();
+          if (br.height === 0) continue;
+          for (const ch of bar.querySelectorAll('button, a, .segmented, .tempo, .chip')) {
+            const cr = ch.getBoundingClientRect();
+            if (cr.width === 0 || cr.height === 0) continue;
+            if (cr.bottom > br.bottom + 2 || cr.top < br.top - 2) {
+              barOverflows.push(`${bar.className} vs ${ch.tagName}.${ch.className}`);
+            }
+          }
+        }
+        const panel = document.querySelector('.ot-score-panel')?.getBoundingClientRect();
+        const host = document.querySelector('.ot-score-host')?.getBoundingClientRect();
+        const pager = document.querySelector('.ot-score-pager')?.getBoundingClientRect();
+        const canvas = document.querySelector('.practice-canvas-wrap')?.getBoundingClientRect();
+        return {
+          scrollHeight: document.documentElement.scrollHeight,
+          innerHeight: window.innerHeight,
+          childOverlaps,
+          barOverflows,
+          hostPastPanel: host && panel ? host.bottom > panel.bottom + 2 : false,
+          pagerPastPanel: pager && panel ? pager.bottom > panel.bottom + 2 : false,
+          panelOverlapsCanvas: panel && canvas ? panel.bottom > canvas.top + 1 : false,
+        };
+      });
+
+      const label = `${vp.width}×${vp.height} ${tab}`;
+      expect(report.childOverlaps, label).toEqual([]);
+      expect(report.barOverflows, label).toEqual([]);
+      expect(report.hostPastPanel, label).toBe(false);
+      expect(report.pagerPastPanel, label).toBe(false);
+      expect(report.panelOverlapsCanvas, label).toBe(false);
+      expect(report.scrollHeight, label).toBeLessThanOrEqual(report.innerHeight + 1);
+    }
+  }
+});
