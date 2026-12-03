@@ -228,7 +228,7 @@ function easeInOut(k: number): number {
 /** How long a judged hold bar stays on screen after it ends (seconds). */
 const HOLD_FADE = 0.4;
 /** A step back of the practice clock larger than this is the switch to the audio clock (seconds). */
-const CLOCK_SWITCH = 0.5;
+const CLOCK_SWITCH = 0.05;
 
 export class PracticeSession {
   readonly tempoMap: TempoMap;
@@ -692,6 +692,7 @@ export class PracticeSession {
     this.judged.clear();
     this.labels = [];
     this.marks.clear();
+    this.keys.clear();
     this.flashes = [];
     this.strikes.clear();
     this.resetRun();
@@ -922,7 +923,11 @@ export class PracticeSession {
     }
     if (!this.startedAt) this.startedAt = t;
     if (!this.runStartedAt) this.runStartedAt = t;
-    this.keys.set(e.pitch, 'held');
+    const setKey = (state: KeyState) => {
+      // Microphone inputs report onsets without note-off releases, so never keep them in `keys`.
+      if (e.source !== 'microphone') this.keys.set(e.pitch, state);
+    };
+    setKey('held');
     this.strikes.set(e.pitch, t);
     if (this.recordingKeys()) {
       this.recorder.noteOn({ ...e, time: e.time - (this.latency[e.source] ?? 0) });
@@ -941,7 +946,7 @@ export class PracticeSession {
       if (this.scaleDrill && completes && before) this.scales.played(before.index, t);
       const out = this.wait.handle(e);
       if (out.kind === 'correct') {
-        this.keys.set(e.pitch, 'correct');
+        setKey('correct');
         this.flash(e.pitch, 'correct', t);
         this.tally.right(this.stepHadWrong ? 'good' : 'perfect');
         if (out.completed) this.stepHadWrong = false;
@@ -960,7 +965,7 @@ export class PracticeSession {
           if (this.chordDrill && next) this.startChord(this.wait.index, next, t);
         }
       } else if (out.kind === 'wrong') {
-        this.keys.set(e.pitch, 'wrong');
+        setKey('wrong');
         this.flash(e.pitch, 'wrong', t);
         this.tally.wrong();
         this.chords.wrong(e.pitch);
@@ -992,11 +997,11 @@ export class PracticeSession {
             until: t + 0.9,
           });
         } else {
-          this.keys.set(e.pitch, 'correct');
+          setKey('correct');
           this.flash(e.pitch, 'correct', t);
         }
       } else {
-        this.keys.set(e.pitch, 'wrong');
+        setKey('wrong');
         this.flash(e.pitch, 'wrong', t);
         this.tally.wrong();
         this.chordExtra(e.pitch, t);
@@ -1317,7 +1322,7 @@ export class PracticeSession {
 
   // --- Per frame ----------------------------------------------------------------------------
 
-  frame(): void {
+  frame(): number {
     const t = this.time();
     const perf = performance.now() / 1000;
     const dt = this.lastFramePerf ? Math.min(0.1, perf - this.lastFramePerf) : 0;
@@ -1397,6 +1402,7 @@ export class PracticeSession {
       if (t > end + 0.3) this.finishPlayback(t);
     }
     this.emitStatus();
+    return t;
   }
 
   /** The steady click in wait mode: it keeps time at the practice tempo, whatever is played. */

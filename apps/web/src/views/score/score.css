@@ -6,6 +6,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
   margin: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--surface);
   border-bottom: 1px solid var(--line);
@@ -13,11 +14,11 @@
 }
 
 .ot-score-panel.scroll {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
 }
 
 .ot-score-panel.page {
-  flex: 1 1 60%;
+  flex: 1 1 0;
 }
 
 /* With a score on screen the falling notes shrink to a strip above the keyboard; the strip stays
@@ -53,6 +54,8 @@
 }
 
 .ot-score-panel.scroll .ot-score-host {
+  flex: 1 1 auto;
+  min-height: 0;
   max-height: 45vh;
   overflow-y: auto;
   /* Horizontal drags are the score's own (it pans and coasts); vertical ones scroll a tall score. */
@@ -80,8 +83,9 @@
 
 .ot-score-panel.page .ot-score-host {
   flex: 1;
-  overflow: hidden;
-  min-height: 160px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  min-height: 0;
 }
 
 .ot-score-strip {
@@ -198,6 +202,7 @@
 
 /* A score written from a MIDI file (P5-13) says so, in one small line under the music. */
 .ot-score-note {
+  flex: none;
   margin: 0;
   padding: 0.15rem 0.75rem 0.3rem;
   font-size: 0.8em;
@@ -206,6 +211,7 @@
 
 .ot-score-pager {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   gap: 0.6rem;
@@ -238,4 +244,15 @@
    ♭ and ♯ the score's serif lacks (a fallback glyph left a gap: "A ♭aug"). */
 .ot-score-panel--main g.dir text {
   font-family: var(--font-sans);
+}
+
+@media (max-height: 520px) {
+  .ot-score-panel ~ .practice-canvas-wrap {
+    min-height: 150px;
+  }
+
+  .ot-score-panel.page ~ .practice-canvas-wrap,
+  .ot-score-panel--main ~ .practice-canvas-wrap {
+    flex: 0 0 clamp(150px, 32vh, 230px);
+  }
 }

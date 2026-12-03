@@ -661,8 +661,10 @@ function PracticeView({
     keys.onNote = (e) => session.input(e);
     keys.onRelease = (p, time) => session.release(p, time);
     void keys.start();
+    const activePointers = pointers.current;
     return () => {
       unsubscribe();
+      activePointers.clear();
       keys.stop();
       session.stop();
     };
@@ -726,21 +728,36 @@ function PracticeView({
     session.touch = settings.touch;
   }, [session, settings.touch]);
 
+  const releaseAllPointers = useCallback(() => {
+    for (const pitch of pointers.current.values()) touch.current.release(pitch);
+    pointers.current.clear();
+  }, []);
+
   // Leaving the page or hiding it ends the run, so nothing keeps sounding on a MIDI keyboard
   // (P6-02): notes stamped ahead may lose their note-offs once the page is gone, and a hidden tab
-  // draws no frames, so the piece would stop there anyway.
+  // draws no frames, so the piece would stop there anyway. Returning to the page resumes an
+  // iOS-interrupted AudioContext.
   useEffect(() => {
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') session.stop();
+      if (document.visibilityState === 'hidden') {
+        releaseAllPointers();
+        session.stop();
+      } else if (document.visibilityState === 'visible') {
+        const ctx = audioContext();
+        if (ctx && !audioStarted()) void ctx.resume().catch(() => {});
+      }
     };
-    const onPageHide = () => session.stop();
+    const onPageHide = () => {
+      releaseAllPointers();
+      session.stop();
+    };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onPageHide);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
     };
-  }, [session]);
+  }, [session, releaseAllPointers]);
 
   // A new keyboard size or fingering: the same piece with other pitches or fingers.
   useEffect(() => {
@@ -799,8 +816,8 @@ function PracticeView({
     renderer.resize(wrap.clientWidth, wrap.clientHeight);
     let raf = 0;
     const loop = () => {
-      session.frame();
-      renderer.draw(session, now());
+      const t = session.frame();
+      renderer.draw(session, t);
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -1001,6 +1018,12 @@ function PracticeView({
     if (loopDrag.dragging) loopDrag.move(e.pointerId, canvasY(e));
   };
   const onPointerUp = (e: React.PointerEvent) => {
+    const pitch = pointers.current.get(e.pointerId);
+    if (pitch !== undefined) {
+      pointers.current.delete(e.pointerId);
+      touch.current.release(pitch);
+      return;
+    }
     if (loopDrag.dragging) {
       const range = e.type === 'pointercancel' ? null : loopDrag.up(e.pointerId, canvasY(e));
       loopDrag.cancel();
@@ -1010,10 +1033,6 @@ function PracticeView({
       }
       return;
     }
-    const pitch = pointers.current.get(e.pointerId);
-    if (pitch === undefined) return;
-    pointers.current.delete(e.pointerId);
-    touch.current.release(pitch);
   };
 
   const mounted = useRef(true);
@@ -1654,6 +1673,7 @@ function PracticeView({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onLostPointerCapture={onPointerUp}
       >
         <canvas
           ref={canvasRef}

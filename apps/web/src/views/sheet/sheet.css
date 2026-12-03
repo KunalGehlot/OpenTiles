@@ -9,7 +9,7 @@
   --sheet-outline: rgba(31, 111, 92, 0.75);
   position: relative;
   display: flex;
-  flex: 1 1 60%;
+  flex: 1 1 0;
   flex-direction: column;
   min-height: 0;
   /* Nothing of it may draw over the falling notes below when the screen is short. */
@@ -41,7 +41,7 @@
 .ot-sheet-host {
   position: relative;
   flex: 1;
-  min-height: 160px;
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -151,6 +151,7 @@
 
 .ot-sheet-pager {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
@@ -213,10 +214,6 @@
 
 /* ⅓ iPad width and phones: one row of icons under the pages. */
 @media (max-width: 640px), (max-height: 520px) {
-  .ot-sheet-host {
-    min-height: 96px;
-  }
-
   .ot-sheet-pager {
     flex-wrap: nowrap;
     gap: 0.4rem;
@@ -265,5 +262,12 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+}
+
+@media (max-height: 520px) {
+  .ot-sheet-panel ~ .practice-canvas-wrap {
+    flex-basis: clamp(150px, 32vh, 230px);
+    min-height: 150px;
   }
 }

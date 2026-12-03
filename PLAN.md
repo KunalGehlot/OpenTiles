@@ -125,6 +125,7 @@ and the device; a failure becomes a task at the top of the queue.
 | v0.6.0: the new home-screen icon; the practice header and bar at ⅓ width, upright      | Both   | P5-09           | open                                 |
 | v0.6.1: Capacitor 8.6.0: the app starts, plays its piano and follows a USB keyboard    | App    | P3-01           | open                                 |
 | v0.6.2: catalogue accidentals drawn; the scrolling score's pinned clefs and key        | Both   | P2-04, P1-15    | open                                 |
+| v0.6.3: drill key glows clear after interruptions; no bar or score overlap on iPad     | Both   | P5-09           | open                                 |
 | Frame time on an older iPad (falling notes, score, Player)                             | Both   | P4-11, P5-10    | open                                 |
 | The richer piano and the Player's room; stand mode                                     | Both   | P6-15, P6-17    | open                                 |
 | The Player over USB audio, and whether the microphone hears it                         | Safari | P6-13           | open                                 |
@@ -971,6 +972,14 @@ Record the outcome as an ADR in `docs/adr/` and tick it here.
 
 ## Changelog
 
+- **2026-12-03** — v0.6.3, a fix between queue items, for two iPad practice bugs (P5-09): key
+  glows no longer stay up after iPadOS interrupts or stalls `AudioContext` (`AudioClock`
+  continues smoothly on the page clock and `audioStarted()` checks live state so taps resume
+  audio), microphone onsets and rebuilt sessions no longer leave keys stuck in `keys`, and lost
+  pointer captures or multi-touch loop drags release held keys cleanly. In song practice with
+  Score or Sheet open, `.bar` and `.practice-note` no longer shrink under touch targets and
+  safe-area insets, score/sheet panels clip cleanly inside their bounds without spilling over the
+  keyboard, and the countdown stays clipped inside the canvas area. The queue is unchanged.
 - **2026-11-26** — P5-11 back to its real state: the Pages domain verification is still open (no
   challenge record in the DNS), so it stays under "Waiting on the maintainer". The queue is
   unchanged.
