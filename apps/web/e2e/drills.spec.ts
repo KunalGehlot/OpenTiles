@@ -109,3 +109,57 @@ test('a grand-staff drill draws both staves and links their notes', async ({ pag
   await expect(page.locator('[data-testid="score-strip"] g.note')).toHaveCount(8);
   await expect(page.locator('g.note.ot-expected')).toHaveCount(1);
 });
+
+test('a key press glow clears even if iPadOS interrupts the AudioContext', async ({ page }) => {
+  await page.addInitScript(() => {
+    const Native = window.AudioContext;
+    class InterruptedContext extends Native {
+      private _state: AudioContextState = 'running';
+      override get state(): AudioContextState {
+        return this._state;
+      }
+      override get currentTime(): number {
+        return 1.25;
+      }
+      override resume(): Promise<void> {
+        this._state = 'interrupted' as AudioContextState;
+        return Promise.resolve();
+      }
+    }
+    window.AudioContext = InterruptedContext;
+  });
+
+  await page.goto('./#/practice/drill/treble.0.1.notes.1.123');
+  await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
+
+  const sampleAboveKeyboard = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector('canvas');
+      const ctx = canvas?.getContext('2d');
+      if (!canvas || !ctx) return -1;
+      const rect = canvas.getBoundingClientRect();
+      const scale = canvas.width / rect.width;
+      const bg = parseInt(
+        getComputedStyle(canvas).getPropertyValue('--canvas-bg').trim().slice(1),
+        16,
+      );
+      const [bgR, bgG, bgB] = [(bg >> 16) & 255, (bg >> 8) & 255, bg & 255];
+      // Sample 12 px above the keyboard (inside the bloom halo, clear of the bottom keys).
+      const y = Math.max(4, Math.round((rect.height - 170 - 12) * scale));
+      const data = ctx.getImageData(0, y, canvas.width, 1).data;
+      let tinted = 0;
+      for (let x = 0; x < canvas.width; x++) {
+        const dr = Math.abs((data[x * 4] ?? 0) - bgR);
+        const dg = Math.abs((data[x * 4 + 1] ?? 0) - bgG);
+        const db = Math.abs((data[x * 4 + 2] ?? 0) - bgB);
+        if (dr > 15 || dg > 15 || db > 15) tinted += 1;
+      }
+      return tinted;
+    });
+
+  const baseline = await sampleAboveKeyboard();
+  await page.keyboard.press('KeyA');
+  // Within 1 second, both the bloom above the keys and any key flash must have cleared.
+  await expect.poll(sampleAboveKeyboard, { timeout: 2000 }).toBeLessThanOrEqual(baseline);
+  expect(await litKeyPixels(page)).toBe(0);
+});

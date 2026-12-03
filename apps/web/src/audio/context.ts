@@ -3,10 +3,83 @@
 import { t } from '../i18n';
 
 let context: AudioContext | null = null;
-/** True once the context has run. Until then its clock stands still, so `now()` uses the page's. */
-let started = false;
 /** How long `unlockAudio` waits for sound to start before going on without it. */
 const RESUME_WAIT_MS = 2000;
+
+/**
+ * Clock snapshot needed from an AudioContext. Kept minimal so unit tests can drive it without
+ * constructing a Web Audio context.
+ */
+export interface AudioClockSource {
+  state: string;
+  currentTime: number;
+}
+
+/**
+ * Practice clock driven by AudioContext.currentTime while audio is running, falling back smoothly
+ * to the page clock if iOS interrupts or suspends the context or stalls currentTime so animations
+ * and key flashes never freeze.
+ */
+export class AudioClock {
+  private everRan = false;
+  private lastRaw = 0;
+  private lastChangePerf = 0;
+  private fallback = false;
+  private anchorAudio = 0;
+  private anchorPerf = 0;
+  private lastReturned = 0;
+
+  constructor(
+    private readonly perfNow: () => number = () => performance.now() / 1000,
+    private readonly stallSeconds = 0.25,
+  ) {}
+
+  now(ctx: AudioClockSource | null): number {
+    const p = this.perfNow();
+    if (ctx && ctx.state === 'running') {
+      if (!this.everRan) {
+        this.everRan = true;
+        this.lastRaw = ctx.currentTime;
+        this.lastChangePerf = p;
+        this.fallback = false;
+        this.lastReturned = ctx.currentTime;
+        return this.lastReturned;
+      }
+      if (ctx.currentTime !== this.lastRaw) {
+        this.lastRaw = ctx.currentTime;
+        this.lastChangePerf = p;
+        this.fallback = false;
+        this.lastReturned = ctx.currentTime;
+        return this.lastReturned;
+      }
+      if (this.fallback) {
+        this.lastReturned = this.anchorAudio + (p - this.anchorPerf);
+        return this.lastReturned;
+      }
+      if (p - this.lastChangePerf <= this.stallSeconds) {
+        this.lastReturned = ctx.currentTime;
+        return this.lastReturned;
+      }
+      this.fallback = true;
+      this.anchorAudio = this.lastReturned;
+      this.anchorPerf = p;
+      this.lastReturned = this.anchorAudio + (p - this.anchorPerf);
+      return this.lastReturned;
+    }
+
+    if (!this.everRan) return p;
+
+    if (!this.fallback) {
+      this.fallback = true;
+      this.anchorAudio = this.lastReturned;
+      this.anchorPerf = p;
+    }
+    this.lastReturned = this.anchorAudio + (p - this.anchorPerf);
+    return this.lastReturned;
+  }
+}
+
+const clock = new AudioClock();
 
 export function audioContext(): AudioContext | null {
   return context;
@@ -37,21 +110,16 @@ export async function unlockAudio(): Promise<AudioContext> {
   return context;
 }
 
-/** True once sound on this device has started: notes scheduled now are heard when they are due. */
+/** True while sound on this device is running: notes scheduled now are heard when they are due. */
 export function audioStarted(): boolean {
-  if (context && context.state === 'running') started = true;
-  return started;
+  return context !== null && context.state === 'running';
 }
 
 /**
  * Current time on the audio clock once it has run, or on the page's clock before: a context that
- * never starts would otherwise stop the falling notes and every run. Once it has run, the audio
- * clock stays the clock, even while iOS interrupts it for a call.
+ * never starts would otherwise stop the falling notes and every run. If iOS interrupts or stalls
+ * the audio clock, `AudioClock` continues smoothly on the page clock until audio ticks again.
  */
 export function now(): number {
-  if (context && (started || context.state === 'running')) {
-    started = true;
-    return context.currentTime;
-  }
-  return performance.now() / 1000;
+  return clock.now(context);
 }

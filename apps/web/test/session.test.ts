@@ -586,6 +586,38 @@ describe('the clock switching to the audio clock', () => {
     expect(seconds).toBeLessThan(1.5);
     expect(session.renderings()?.asPlayed.map((n) => n.pitch)).toEqual([61, 60, 62, 64, 65]);
   });
+
+  it('shifts active flashes on a short backward clock switch so glows expire promptly', () => {
+    const { session, clock, run, press } = setup(scale(1));
+    clock.t = 1.0;
+    press(60);
+    expect(session.flashes).toHaveLength(1);
+    // Short backward step (> 0.05s, e.g. recovering from a brief audio stall).
+    clock.t = 0.75;
+    run(0.4);
+    expect(session.flashes).toEqual([]);
+  });
+});
+
+describe('stuck key guards', () => {
+  it('never leaves microphone notes stuck in keys', () => {
+    const { session, run, press } = setup(scale(1));
+    press(60, 'microphone');
+    press(61, 'microphone');
+    expect(session.keys.size).toBe(0);
+    expect(session.flashes).toHaveLength(2);
+    run(0.4);
+    expect(session.flashes).toEqual([]);
+    expect(session.keys.size).toBe(0);
+  });
+
+  it('clears held keys on rebuild', () => {
+    const { session, press } = setup(scale(1));
+    press(60, 'touch');
+    expect(session.keys.has(60)).toBe(true);
+    session.rebuild();
+    expect(session.keys.size).toBe(0);
+  });
 });
 
 describe('playback through the shared scheduler (P6-03)', () => {
