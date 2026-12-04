@@ -5,7 +5,7 @@ export const fr: Readonly<Record<string, string>> = {
   // App shell
   Pieces: 'Morceaux',
   'My library': 'Ma bibliothèque',
-  'Find sheet music': 'Trouver des partitions',
+  'Find sheet music': 'Partitions',
   'Detector Lab': 'Labo du détecteur',
   About: 'À propos',
   Settings: 'Réglages',
