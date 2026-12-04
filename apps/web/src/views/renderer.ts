@@ -68,35 +68,35 @@ export function readPalette(el: Element): Palette {
   const css = getComputedStyle(el);
   const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
   const channels = (value: string, fallback: Rgb): Rgb => parseColour(value)?.rgb ?? fallback;
-  const background = v('--canvas-bg', '#eef2f0');
+  const background = v('--canvas-bg', '#f0f0f2');
   const right = v('--hand-right', '#2b78b8');
   const left = v('--hand-left', '#b45a1c');
   const correct = v('--ok', '#1d7a44');
   const wrong = v('--bad', '#bd3426');
   const timing = v('--warn', '#8f5509');
-  const dark = isDark(channels(background, [238, 242, 240]));
+  const dark = isDark(channels(background, [240, 240, 242]));
   return {
     background,
-    grid: v('--canvas-grid', 'rgba(19,26,24,0.07)'),
+    grid: v('--canvas-grid', 'rgba(24,24,27,0.07)'),
     right,
     rightSoft: v('--hand-right-soft', 'rgba(43,120,184,0.3)'),
     left,
     leftSoft: v('--hand-left-soft', 'rgba(180,90,28,0.3)'),
     correct,
     wrong,
-    missed: v('--muted', '#54615d'),
+    missed: v('--muted', '#52525b'),
     done: v('--done', 'rgba(29,122,68,0.45)'),
     white: v('--key-white', '#ffffff'),
-    whiteEdge: v('--key-edge', '#c9d1ce'),
-    black: v('--key-black', '#1c2321'),
-    nowLine: v('--now-line', 'rgba(19,26,24,0.55)'),
-    text: v('--text', '#131a18'),
+    whiteEdge: v('--key-edge', '#cdcdd3'),
+    black: v('--key-black', '#1c1c20'),
+    nowLine: v('--now-line', 'rgba(24,24,27,0.55)'),
+    text: v('--text', '#18181b'),
     accent: v('--accent', '#1f6f5c'),
     onHand: v('--on-hand', '#ffffff'),
     timing,
     loopBand: v('--loop-band', 'rgba(31,111,92,0.1)'),
     loopEdge: v('--accent', '#1f6f5c'),
-    keyLabel: rgba(channels(v('--key-black', '#1c2321'), [28, 35, 33]), 0.7),
+    keyLabel: rgba(channels(v('--key-black', '#1c1c20'), [28, 28, 32]), 0.7),
     edge: dark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(0, 0, 0, 0.22)',
     shine: dark ? 'rgba(255, 255, 255, 0.34)' : 'rgba(255, 255, 255, 0.4)',
     rightGlow: rgba(channels(right, [43, 120, 184]), 0.3),

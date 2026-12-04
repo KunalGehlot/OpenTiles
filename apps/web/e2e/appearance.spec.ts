@@ -1,4 +1,4 @@
-// Light or dark chosen in Settings (P5-09) whatever the device's own mode, high contrast with it,
+// A theme chosen in Settings (P5-09) whatever the device's own mode, high contrast with it,
 // the practice canvas following, and the choice there again after a reload.
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -23,7 +23,10 @@ const canvasBrightness = (page: Page) =>
     return drawn > 0 ? sum / drawn : null;
   });
 
-async function choose(page: Page, appearance: 'Same as this device' | 'Light' | 'Dark') {
+type Choice =
+  'Same as this device' | 'Light' | 'Dark' | 'Secondary dark' | 'Nord' | 'Catppuccin Macchiato';
+
+async function choose(page: Page, appearance: Choice) {
   await page.goto('./#/settings');
   await page.getByRole('combobox', { name: 'Appearance' }).selectOption({ label: appearance });
 }
@@ -35,7 +38,7 @@ test.describe('on a device in light mode', () => {
     page,
   }) => {
     await page.goto('./#/');
-    expect(await background(page)).toBe('rgb(243, 245, 244)');
+    expect(await background(page)).toBe('rgb(244, 244, 245)');
     await choose(page, 'Dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     expect(await background(page)).toBe('rgb(11, 16, 15)');
@@ -72,7 +75,7 @@ test.describe('on a device in light mode', () => {
     await page.getByRole('combobox', { name: 'High contrast' }).selectOption({ label: 'Off' });
     await choose(page, 'Same as this device');
     await expect(page.locator('html')).not.toHaveAttribute('data-theme', /./);
-    expect(await background(page)).toBe('rgb(243, 245, 244)');
+    expect(await background(page)).toBe('rgb(244, 244, 245)');
   });
 });
 
@@ -83,9 +86,38 @@ test.describe('on a device in dark mode', () => {
     await page.goto('./#/');
     expect(await background(page)).toBe('rgb(11, 16, 15)');
     await choose(page, 'Light');
-    expect(await background(page)).toBe('rgb(243, 245, 244)');
+    expect(await background(page)).toBe('rgb(244, 244, 245)');
     await page.goto('./#/practice/catalogue/twinkle-twinkle');
     await expect(page.locator('.stats')).toBeVisible();
     await expect.poll(() => canvasBrightness(page)).toBeGreaterThan(180);
   });
+});
+
+test.describe('the other dark themes, on a device in light mode', () => {
+  test.use({ colorScheme: 'light' });
+
+  for (const [label, value, colour] of [
+    ['Secondary dark', 'dark-neutral', 'rgb(12, 12, 14)'],
+    ['Nord', 'nord', 'rgb(46, 52, 64)'],
+    ['Catppuccin Macchiato', 'macchiato', 'rgb(30, 32, 48)'],
+  ] as const) {
+    test(`${label} is dark, the canvas too, and high contrast keeps its own dark`, async ({
+      page,
+    }) => {
+      await choose(page, label);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', value);
+      expect(await background(page)).toBe(colour);
+      expect(
+        await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme),
+      ).toBe('dark');
+
+      await page.goto('./#/practice/catalogue/twinkle-twinkle');
+      await expect(page.locator('.stats')).toBeVisible();
+      await expect.poll(() => canvasBrightness(page)).toBeLessThan(80);
+
+      await page.goto('./#/settings');
+      await page.getByRole('combobox', { name: 'High contrast' }).selectOption({ label: 'On' });
+      expect(await background(page)).toBe('rgb(0, 0, 0)');
+    });
+  }
 });
