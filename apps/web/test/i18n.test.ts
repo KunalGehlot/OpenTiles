@@ -1,10 +1,13 @@
-// Every string passed to t() has a German translation with the same placeholders (P2-14).
+// Every string passed to t() has a German and a French translation with the same placeholders
+// (P2-14).
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { de } from '../src/i18n/de';
-import { setLanguage, t } from '../src/i18n';
+import { fr } from '../src/i18n/fr';
+import { asLang, browserLanguage, locale, setLanguage, t } from '../src/i18n';
+import type { Lang } from '../src/i18n';
 
 const srcDir = fileURLToPath(new URL('../src/', import.meta.url));
 
@@ -31,7 +34,7 @@ function keysIn(code: string): string[] {
 
 /**
  * Messages that reach the screen from the shared packages (import errors and warnings). The app
- * shows them with t(message), so they need German entries too.
+ * shows them with t(message), so they need translated entries too.
  */
 function packageMessages(code: string): string[] {
   const out: string[] = [];
@@ -62,34 +65,68 @@ for (const pkg of readdirSync(packagesDir)) {
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
-describe('German translation', () => {
-  it('finds the strings in the source', () => {
-    expect(used.size).toBeGreaterThan(300);
-  });
+const DICTIONARIES: [Lang, string, Readonly<Record<string, string>>][] = [
+  ['de', 'German', de],
+  ['fr', 'French', fr],
+];
 
+it('finds the strings in the source', () => {
+  expect(used.size).toBeGreaterThan(300);
+});
+
+describe.each(DICTIONARIES)('the %s dictionary (%s)', (lang, _name, dict) => {
   it('has an entry for every string the app shows', () => {
-    const missing = [...used.keys()].filter((k) => !(k in de));
+    const missing = [...used.keys()].filter((k) => !(k in dict));
     expect(missing).toEqual([]);
   });
 
   it('keeps the placeholders of every entry', () => {
-    const wrong = Object.entries(de).filter(([en, ger]) => {
-      return placeholders(en).join() !== placeholders(ger).join();
+    const wrong = Object.entries(dict).filter(([en, tr]) => {
+      return placeholders(en).join() !== placeholders(tr).join();
     });
     expect(wrong).toEqual([]);
   });
 
   it('has no entries the app no longer uses', () => {
-    const unused = Object.keys(de).filter((k) => !used.has(k));
+    const unused = Object.keys(dict).filter((k) => !used.has(k));
     expect(unused).toEqual([]);
   });
 
   it('translates and fills placeholders at run time', () => {
-    setLanguage('de');
-    expect(t('Settings')).toBe(de['Settings']);
+    setLanguage(lang);
+    expect(t('Settings')).toBe(dict['Settings']);
     expect(t('No piece matches “{query}”.', { query: 'x' })).toContain('x');
     expect(t('a string with no translation')).toBe('a string with no translation');
     setLanguage('en');
     expect(t('{n} pieces found', { n: 3 })).toBe('3 pieces found');
+  });
+});
+
+describe('the language setting', () => {
+  it('knows English, German and French and falls back to English', () => {
+    expect(asLang('fr')).toBe('fr');
+    expect(asLang('de')).toBe('de');
+    expect(asLang('es')).toBe('en');
+    expect(asLang(undefined)).toBe('en');
+  });
+
+  it('formats dates for the chosen language', () => {
+    setLanguage('fr');
+    expect(locale()).toBe('fr-FR');
+    setLanguage('en');
+    expect(locale()).toBe('en-GB');
+  });
+
+  it('follows a French browser on the first visit', () => {
+    const nav = globalThis.navigator;
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { languages: ['fr-CA', 'en'], language: 'fr-CA' },
+      configurable: true,
+    });
+    try {
+      expect(browserLanguage()).toBe('fr');
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true });
+    }
   });
 });

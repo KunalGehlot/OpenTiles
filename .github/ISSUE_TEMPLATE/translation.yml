@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        OpenTiles is available in English and German. Translations are keyed by the English text (see [ADR 0014](https://github.com/KunalGehlot/OpenTiles/blob/main/docs/adr/0014-translations-keyed-by-english.md)). A pull request is the quickest route, but an issue is fine too.
+        OpenTiles is available in English, German and French. Translations are keyed by the English text (see [ADR 0014](https://github.com/KunalGehlot/OpenTiles/blob/main/docs/adr/0014-translations-keyed-by-english.md)). A pull request is the quickest route, but an issue is fine too.
   - type: dropdown
     id: kind
     attributes:
