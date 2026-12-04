@@ -63,6 +63,8 @@ describe('the note-name setting', () => {
   it('follows the app language when set to auto', () => {
     expect(labelStyleFor('auto', 'en')).toBe('letters');
     expect(labelStyleFor('auto', 'de')).toBe('german');
+    expect(labelStyleFor('auto', 'fr')).toBe('fixed-do');
+    expect(labelStyleFor('letters', 'fr')).toBe('letters');
     expect(labelStyleFor('fixed-do', 'de')).toBe('fixed-do');
     expect(labelStyleFor('letters', 'de')).toBe('letters');
   });

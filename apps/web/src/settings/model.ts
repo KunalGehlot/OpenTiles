@@ -4,14 +4,15 @@
 import { customKeyboard, keyCount, presetById } from '@opentiles/practice';
 import type { KeyboardRange } from '@opentiles/practice';
 import { isBlackKey, PIANO_HIGH, PIANO_LOW } from '@opentiles/song-model';
-import { t } from '../i18n';
+import { asLang, t } from '../i18n';
+import type { Lang } from '../i18n';
 import { NOTE_LABEL_SETTINGS, noteLabel, SPELLING_SETTINGS } from '../lib/notes';
 import type { NoteLabelSetting, SpellingSetting } from '../lib/notes';
 
 /** `system` follows the operating system's preference (prefers-contrast, prefers-reduced-motion). */
 export type TriState = 'system' | 'on' | 'off';
 
-export type Language = 'en' | 'de';
+export type Language = Lang;
 
 /** Light or dark colours, or as the device has it (P5-09). */
 export type Appearance = 'system' | 'light' | 'dark';
@@ -183,7 +184,7 @@ export function normaliseSettings(value: unknown): AppSettings {
   const p =
     typeof v.pedal === 'object' && v.pedal !== null ? (v.pedal as Record<string, unknown>) : {};
   return {
-    language: v.language === 'de' ? 'de' : 'en',
+    language: asLang(v.language),
     appearance: v.appearance === 'light' || v.appearance === 'dark' ? v.appearance : 'system',
     largePrint: bool(v.largePrint, d.largePrint),
     highContrast: tri(v.highContrast, d.highContrast),
