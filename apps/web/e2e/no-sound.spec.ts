@@ -3,6 +3,7 @@
 // the metronome button, listen runs and the falling notes (seen on Linux CI runners). A stand-in
 // context that never starts reproduces that in every engine.
 import { expect, test } from '@playwright/test';
+import { practiceReady, storedSetting } from './practice-helpers';
 import type { Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -38,9 +39,12 @@ test('the metronome and wait mode work without sound', async ({ page }) => {
   await metronome.click();
   // At once, not after unlockAudio() gives up waiting for sound, and remembered right away.
   await expect(metronome).toHaveAttribute('aria-pressed', 'true', { timeout: 1000 });
-  await page.waitForTimeout(300);
+  await expect
+    .poll(() => storedSetting(page, 'practicePrefs'))
+    .toMatchObject({ hands: 'right', metronome: true });
   await page.reload();
   await expect(metronome).toHaveAttribute('aria-pressed', 'true');
+  await practiceReady(page);
   const stats = page.locator('.stats');
   // The first key waits once for sound to start; after that try, keys play at once.
   await page.keyboard.press('KeyD'); // E4

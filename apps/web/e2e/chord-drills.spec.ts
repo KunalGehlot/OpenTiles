@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { drillChords, parseChordDrillId } from '@opentiles/practice';
+import { keyboardDrawn, litKeyPixels, maxLitKeyPixels, practiceReady } from './practice-helpers';
 
 /** The computer keys from the A key's C4 up (input/touch-input.ts). */
 const KEYS = [
@@ -41,31 +42,6 @@ async function playChord(page: Page, keys: readonly string[]): Promise<void> {
   for (const key of keys) await page.keyboard.press(key);
 }
 
-/** Pixels in the keyboard's bottom row that have the right hand's colour (a lit key). */
-function litKeyPixels(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const canvas = document.querySelector('canvas');
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return -1;
-    const rect = canvas.getBoundingClientRect();
-    const row = Math.round(canvas.height - 3 * (canvas.width / rect.width));
-    const data = ctx.getImageData(0, row, canvas.width, 1).data;
-    const token = getComputedStyle(document.documentElement).getPropertyValue('--hand-right');
-    const rgb = parseInt(token.trim().slice(1), 16);
-    const [r, g, b] = [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255];
-    let n = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      if (
-        Math.abs((data[i] ?? 0) - r) < 12 &&
-        Math.abs((data[i + 1] ?? 0) - g) < 12 &&
-        Math.abs((data[i + 2] ?? 0) - b) < 12
-      )
-        n += 1;
-    }
-    return n;
-  });
-}
-
 const score = (page: Page) => page.locator('[data-testid="score-strip"] > svg');
 
 test('the drills hub leads to sight-reading and chords, and old drill links still open', async ({
@@ -97,7 +73,10 @@ test('a chord drill is chosen, read from the sheet with its names, and judged ch
   await expect(page.locator('[data-testid="score-strip"] g.dir')).toHaveCount(16);
   await expect(page.locator('g.note.ot-expected')).toHaveCount(3);
   await expect(page.locator('.stats')).toContainText('Chord 1/16');
-  expect(await litKeyPixels(page)).toBe(0);
+  // Read from a drawn keyboard, over several frames: a blank canvas has no lit key either.
+  await keyboardDrawn(page);
+  expect(await maxLitKeyPixels(page)).toBe(0);
+  await practiceReady(page);
   await playChord(page, keys[0] ?? []);
   await expect(page.locator('.stats')).toContainText('Chord 2/16');
   await expect(page.getByTestId('chord-first-try')).toHaveText('1 of 1 at the first try');
@@ -114,6 +93,7 @@ test('a round ends with chords a minute, the hardest chord and its cause, and is
   const keys = chordKeys(id);
   await page.goto(`./#/practice/drill/${id}`);
   await expect(page.locator('.stats')).toContainText('Chord 1/2');
+  await practiceReady(page);
   await playChord(page, keys[0] ?? []);
   // C♯ is a semitone from C, D, F or G: never part of a level 1 chord, often its wrong third.
   await page.keyboard.press('KeyW');
@@ -202,8 +182,9 @@ test('falling keys draw the chord names on the bars and light the keys, as the l
   await page.getByRole('combobox', { name: 'Show', exact: true }).selectOption('falling');
   await page.goto('./#/practice/drill/chords.l7.hr.n4.t60.s3');
   await expect(canvas).toHaveAttribute('data-chords', /\S/);
-  await page.waitForTimeout(300);
-  expect(await litKeyPixels(page)).toBe(0);
+  // The level 1 drill above lit keys in this same probe; here a drawn keyboard stays unlit.
+  await keyboardDrawn(page);
+  expect(await maxLitKeyPixels(page)).toBe(0);
 });
 
 test('seventh chords at level 6 read from the sheet', async ({ page }) => {

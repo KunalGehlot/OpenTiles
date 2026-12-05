@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { practiceReady } from './practice-helpers';
 
 test('the catalogue lists public-domain pieces', async ({ page }) => {
   await page.goto('./');
@@ -53,8 +54,10 @@ test('a MIDI file can be imported into the private library and practised', async
   await expect(page.getByRole('heading', { name: 'Check the import' })).toBeVisible();
   await expect(page.getByText('4 notes in 1 bars')).toBeVisible();
   await page.getByRole('button', { name: 'Save to my library' }).click();
-  await expect(page).toHaveURL(/#\/practice\/library\//);
+  await expect(page).toHaveURL(/#\/practice\/library\//, { timeout: 15_000 });
   await expect(page.locator('.stats')).toContainText('Step 1/4');
+  // "Step 1/4" shows a moment before the keys are listened to; a key pressed then is lost.
+  await practiceReady(page);
   await page.keyboard.press('KeyA');
   await expect(page.locator('.stats')).toContainText('Step 2/4');
 });
