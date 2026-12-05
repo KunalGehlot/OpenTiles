@@ -30,10 +30,15 @@ function server() {
     mailer,
     log: () => undefined,
   });
-  const bodies: Uint8Array[] = [];
+  // Everything that leaves the device: each request's URL, headers and body.
+  const requests: Sent[] = [];
   const fetchImpl = async (input: string | URL | Request, init?: RequestInit) => {
     const req = new Request(input, init);
-    bodies.push(new Uint8Array(await req.clone().arrayBuffer()));
+    requests.push({
+      url: req.url,
+      headers: [...req.headers].map(([k, v]) => `${k}: ${v}`).join('\n'),
+      body: new Uint8Array(await req.clone().arrayBuffer()),
+    });
     return sync.app.fetch(req);
   };
   const controller = () =>
@@ -44,13 +49,13 @@ function server() {
       unsafeAllowWeakKdf: true,
     });
   const lastToken = () => /#token=([\w-]+)/.exec(mailer.sent.at(-1)?.text ?? '')?.[1] ?? '';
-  return { controller, bodies, lastToken };
+  return { controller, requests, lastToken };
 }
 
 function item(title: string): LibraryItem {
   return {
     title,
-    fileName: 'my-own-piece.mid',
+    fileName: 'my own pièce.mid',
     format: 'midi',
     bytes: new Uint8Array([77, 84, 104, 100]),
     song: {
@@ -84,8 +89,107 @@ async function wipeDevice() {
   ]);
 }
 
-function contains(haystack: Uint8Array, text: string): boolean {
-  return new TextDecoder('latin1').decode(haystack).includes(text);
+interface Sent {
+  url: string;
+  headers: string;
+  body: Uint8Array;
+}
+
+// The plaintext check (hard rule 3). A title can leave the device as more than its own bytes, so
+// every form it could take is looked for: UTF-8, UTF-16, latin1, URL- and form-encoded,
+// JSON-escaped, and base64 or base64url at each of the three byte offsets.
+function plaintextForms(secret: string): { form: string; bytes: Buffer; anyCase?: boolean }[] {
+  const utf8 = Buffer.from(secret, 'utf8');
+  const escaped = secret.replace(
+    /[^\x20-\x7e]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+  const forms = [
+    { form: 'UTF-8', bytes: utf8 },
+    { form: 'UTF-16LE', bytes: Buffer.from(secret, 'utf16le') },
+    { form: 'UTF-16BE', bytes: Buffer.from(secret, 'utf16le').swap16() },
+    { form: 'URL-encoded', bytes: Buffer.from(encodeURIComponent(secret)), anyCase: true },
+    {
+      form: 'form-encoded',
+      bytes: Buffer.from(encodeURIComponent(secret).replace(/%20/g, '+')),
+      anyCase: true,
+    },
+    { form: 'JSON-escaped', bytes: Buffer.from(escaped), anyCase: true },
+  ];
+  if ([...secret].every((c) => c.charCodeAt(0) <= 0xff)) {
+    forms.push({ form: 'latin1', bytes: Buffer.from(secret, 'latin1') });
+  }
+  for (let offset = 0; offset < 3; offset += 1) {
+    // Only the base64 characters that depend on the secret's bytes alone.
+    const all = Buffer.concat([Buffer.alloc(offset), utf8]).toString('base64');
+    const core = all.slice(
+      Math.ceil((offset * 8) / 6),
+      Math.floor(((offset + utf8.length) * 8) / 6),
+    );
+    forms.push({ form: `base64 at ${offset}`, bytes: Buffer.from(core) });
+    forms.push({
+      form: `base64url at ${offset}`,
+      bytes: Buffer.from(core.replace(/\+/g, '-').replace(/\//g, '_')),
+    });
+  }
+  return forms;
+}
+
+/** The forms of `secret` found in `haystack`; empty when there are none. */
+function plaintextIn(haystack: Uint8Array | string, secret: string): string[] {
+  const hay =
+    typeof haystack === 'string'
+      ? Buffer.from(haystack, 'utf8')
+      : Buffer.from(haystack.buffer, haystack.byteOffset, haystack.byteLength);
+  const lower = hay.toString('latin1').toLowerCase();
+  return plaintextForms(secret)
+    .filter((f) =>
+      f.anyCase ? lower.includes(f.bytes.toString('latin1').toLowerCase()) : hay.includes(f.bytes),
+    )
+    .map((f) => f.form);
+}
+
+describe('the plaintext check', () => {
+  it('finds a title in every form it looks for, and nothing where it is absent', () => {
+    const secret = 'Étude Secrète';
+    const hex = (c: string) => c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
+    const samples: Record<string, Uint8Array | string> = {
+      utf8: `{"title":"${secret}"}`,
+      utf16: Buffer.from(`xx${secret}yy`, 'utf16le'),
+      utf16be: Buffer.from(`xx${secret}yy`, 'utf16le').swap16(),
+      latin1: Buffer.from(`xx${secret}yy`, 'latin1'),
+      url: `https://sync.example/v1/blobs/x?t=${encodeURIComponent(secret)}`,
+      form: new URLSearchParams({ t: secret }).toString(),
+      json: `{"t":"${secret.replace(/[^\x20-\x7e]/g, (c) => `\\u${hex(c)}`)}"}`,
+      base64a: Buffer.from(`${secret}!`).toString('base64'),
+      base64b: Buffer.from(`a${secret}`).toString('base64'),
+      base64c: Buffer.from(`ab${secret}z`).toString('base64url'),
+    };
+    for (const [name, sample] of Object.entries(samples)) {
+      expect(plaintextIn(sample, secret), name).not.toEqual([]);
+    }
+    expect(plaintextIn(Buffer.from('Etude Secrete, base64 RXR1ZGU='), secret)).toEqual([]);
+  });
+});
+
+/** Fails with the request and the form when any request carries a secret in any form. */
+function expectNoPlaintext(requests: readonly Sent[], secrets: readonly string[]) {
+  for (const [i, r] of requests.entries()) {
+    for (const secret of secrets) {
+      for (const [part, value] of [
+        ['url', r.url],
+        ['headers', r.headers],
+        ['body', r.body],
+      ] as const) {
+        expect(plaintextIn(value, secret), `request ${i} ${part}: ${secret}`).toEqual([]);
+      }
+    }
+  }
+}
+
+/** Requests from `from` on that carried a body: there must be some, or nothing was checked. */
+function uploads(requests: readonly Sent[], from: number): Sent[] {
+  return requests.slice(from).filter((r) => r.body.length > 0);
 }
 
 beforeEach(wipeDevice);
@@ -103,7 +207,7 @@ describe('encrypted sync from the web app', () => {
     expect(code).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){8}$/);
     expect(a.state.phase).toBe('ready');
 
-    const id = await addLibraryItem(item('A Secret Study'));
+    const id = await addLibraryItem(item('Étude Secrète'));
     await db.progress.put({
       key: `library:${id}`,
       bestAccuracy: 0.8,
@@ -120,14 +224,12 @@ describe('encrypted sync from the web app', () => {
     });
     await db.days.put({ day: '2026-10-05', seconds: 30 });
     await db.settings.put({ key: 'app', value: { largePrint: true } });
+    const before = s.requests.length;
     const result = await a.syncNow();
-    expect(result.pushed).toBeGreaterThanOrEqual(5);
-    for (const body of s.bodies) {
-      expect(contains(body, 'A Secret Study')).toBe(false);
-      expect(contains(body, 'my-own-piece')).toBe(false);
-      expect(contains(body, 'ode-to-joy')).toBe(false);
-      expect(contains(body, PASS)).toBe(false);
-    }
+    // The piece, two progress entries, the day and the settings.
+    expect(result.pushed).toBe(5);
+    expect(uploads(s.requests, before).length).toBeGreaterThanOrEqual(5);
+    expectNoPlaintext(s.requests, ['Étude Secrète', 'my own pièce', 'ode-to-joy', PASS]);
     // A second sync with nothing new uploads nothing.
     expect((await a.syncNow()).pushed).toBe(0);
 
@@ -144,8 +246,8 @@ describe('encrypted sync from the web app', () => {
     await b.syncNow();
 
     const titles = (await allLibraryItems()).map((i) => i.title).sort();
-    expect(titles).toEqual(['A Secret Study', 'Device B piece']);
-    const study = (await allLibraryItems()).find((i) => i.title === 'A Secret Study');
+    expect(titles).toEqual(['Device B piece', 'Étude Secrète']);
+    const study = (await allLibraryItems()).find((i) => i.title === 'Étude Secrète');
     expect(study?.id).not.toBe(own);
     expect(await db.progress.get(`library:${study?.id}`)).toMatchObject({ bestAccuracy: 0.8 });
     expect(await db.progress.get('catalogue:ode-to-joy')).toMatchObject({ runs: 2 });
@@ -187,19 +289,18 @@ describe('encrypted sync from the web app', () => {
     const id = await addLibraryItem(item('Sheet Piece'));
     await a.syncNow();
     // Adding a PDF later is a change to upload, and only the PDF's piece goes up.
-    await setLibrarySheet(id, { fileName: 'private-edition.pdf', bytes: PDF, addedAt: 7 });
+    await setLibrarySheet(id, { fileName: 'édition privée.pdf', bytes: PDF, addedAt: 7 });
+    const before = s.requests.length;
     expect((await a.syncNow()).pushed).toBe(1);
-    for (const body of s.bodies) {
-      expect(contains(body, 'private-edition')).toBe(false);
-      expect(contains(body, '%PDF')).toBe(false);
-    }
+    expect(uploads(s.requests, before)).not.toEqual([]);
+    expectNoPlaintext(s.requests, ['édition privée', 'Sheet Piece', '%PDF']);
 
     await wipeDevice();
     const b = await signIn();
     expect(await b.unlock({ passphrase: PASS })).toBe(true);
     await b.syncNow();
     const [onB] = await allLibraryItems();
-    expect(onB?.sheet).toEqual({ fileName: 'private-edition.pdf', bytes: PDF, addedAt: 7 });
+    expect(onB?.sheet).toEqual({ fileName: 'édition privée.pdf', bytes: PDF, addedAt: 7 });
     expect((await b.syncNow()).pushed).toBe(0);
     await setLibrarySheet(onB?.id ?? -1, undefined);
     expect((await b.syncNow()).pushed).toBe(1);
