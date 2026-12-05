@@ -335,6 +335,7 @@ test('dragging the score scrubs through the piece, back and forth, and Play star
     () => (window as unknown as { playOffsets: number[] }).playOffsets,
   );
   // Listen backs up by its 1.5 s lead-in before the scrubbed note, never to the start.
+  expect(seen.length).toBeGreaterThan(0);
   expect(Math.min(...seen)).toBeGreaterThan((home + from) / 2);
   expect(Math.abs(await barOffset())).toBeLessThan(3);
 });
