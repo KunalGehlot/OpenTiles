@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { recordCspViolations, storedSetting } from './practice-helpers';
 
 // Things a public release depends on: searching the piece list, remembering the learner's choices
 // on this device, and a Content-Security-Policy that blocks nothing the app needs.
@@ -27,8 +28,11 @@ test('practice choices and settings are remembered on this device', async ({ pag
   const tempo = page.getByRole('slider', { name: /tempo/i });
   await tempo.fill('70');
   await page.getByRole('button', { name: 'Metronome' }).click();
-  // Give the (queued) saves a moment, then start from scratch with the same browser profile.
-  await page.waitForTimeout(500);
+  // Wait for the (queued) saves to reach IndexedDB, which the app reads first, then start from
+  // scratch with the same browser profile.
+  await expect
+    .poll(() => storedSetting(page, 'practicePrefs'))
+    .toMatchObject({ mode: 'listen', hands: 'right', tempo: 0.7, metronome: true });
   await page.reload();
   await expect(page.getByRole('button', { name: 'Listen', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -71,11 +75,9 @@ test('damaged saved choices fall back to the defaults', async ({ page }) => {
 });
 
 test('the Content-Security-Policy blocks nothing the app needs', async ({ page }) => {
-  const violations: string[] = [];
-  page.on('console', (m) => {
-    if (/content security policy|refused to/i.test(m.text())) violations.push(m.text());
-  });
-  page.on('pageerror', (e) => violations.push(String(e)));
+  const errors: string[] = [];
+  const csp = await recordCspViolations(page);
+  page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto('./');
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1);
   await page.goto('./#/practice/catalogue/ode-to-joy');
@@ -84,7 +86,8 @@ test('the Content-Security-Policy blocks nothing the app needs', async ({ page }
   await page.keyboard.press('KeyD');
   await page.goto('./#/settings');
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
-  expect(violations).toEqual([]);
+  expect(errors).toEqual([]);
+  expect(await csp()).toEqual([]);
 });
 
 test('the app refuses to run inside a frame and offers its own tab instead', async ({ page }) => {
@@ -112,7 +115,7 @@ test('note names can be switched off and stay off after a reload', async ({ page
   const toggle = page.getByRole('checkbox', { name: /^Note names/ });
   await expect(toggle).toBeChecked();
   await toggle.uncheck();
-  await page.waitForTimeout(400);
+  await expect.poll(() => storedSetting(page, 'app')).toMatchObject({ noteNames: false });
   await page.reload();
   await expect(page.getByRole('checkbox', { name: /^Note names/ })).not.toBeChecked();
 });

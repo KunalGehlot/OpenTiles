@@ -26,4 +26,15 @@ describe('piece search', () => {
     expect(matchesQuery(elise, '(*[\\')).toBe(true);
     expect(matchesQuery(elise, '💥')).toBe(true);
   });
+
+  it('searches on the words left in an odd query, not on its punctuation or symbols', () => {
+    // Brackets, asterisks, a backslash and mixed case around two words: "fur elise" remains.
+    expect(normaliseText('(FÜR*) [Elise]\\')).toBe('fur elise');
+    expect(normaliseText('💥 Straße 💥')).toBe('strasse');
+    expect(matchesQuery(elise, '(*[ELISE\\')).toBe(true);
+    expect(matchesQuery(elise, '(FÜR*) [Elise]\\')).toBe(true);
+    expect(matchesQuery(elise, '💥 beethoven 💥')).toBe(true);
+    expect(matchesQuery(elise, '(*[Mozart\\')).toBe(false);
+    expect(matchesQuery(elise, '💥 elise mozart')).toBe(false);
+  });
 });

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { parseMusicXml } from '@opentiles/song-model';
 import type { DomParserLike } from '@opentiles/song-model';
 import { drawPages, layoutOptions, linkScore } from '../src/views/score/engrave-core';
+import { measureOrderFromSvg } from '../src/views/score/glyph-map';
 import { scoreFor } from '../src/views/score/notation';
 import { createToolkit } from '../src/views/score/verovio';
 
@@ -28,10 +29,18 @@ describe('the engraver’s work (P5-13)', () => {
       const pages = drawPages(tk, layoutOptions(700, 500, 'page'));
       expect(pages.pages.length).toBeGreaterThan(1);
       expect(pages.measureIds.length).toBe(new Set(song.measures.map((m) => m.sourceIndex)).size);
-      // Every measure is on a page, and the pages come in order.
-      const onPages = pages.measureIds.map((_, i) => pages.measurePage.get(i) ?? 0);
-      expect(onPages.every((p) => p >= 1)).toBe(true);
-      expect(onPages).toEqual([...onPages].sort((a, b) => a - b));
+      // Each measure maps to the first page it is drawn on, counted from 1, and none is missing.
+      const firstPage = pages.measureIds.map((id) => {
+        const page = pages.pages.findIndex((svg) => measureOrderFromSvg([svg]).includes(id));
+        return page + 1;
+      });
+      expect(firstPage.every((p) => p >= 1)).toBe(true);
+      expect(pages.measurePage.size).toBe(pages.measureIds.length);
+      expect(pages.measureIds.map((_, i) => pages.measurePage.get(i))).toEqual(firstPage);
+      expect(firstPage[0]).toBe(1);
+      expect(firstPage).toEqual([...firstPage].sort((a, b) => a - b));
+      // The last page holds measures, and no page number goes beyond the pages drawn.
+      expect(Math.max(...firstPage)).toBe(pages.pages.length);
       expect(linkScore(tk, song, pages, false).unmatched).toEqual([]);
 
       const strip = drawPages(tk, layoutOptions(1200, 300, 'scroll'));

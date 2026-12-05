@@ -58,10 +58,93 @@ async function clearAll() {
 
 beforeEach(clearAll);
 
+// The plaintext check (hard rule 3). A title can leave the device as more than its own bytes, so
+// every form it could take is looked for: UTF-8, UTF-16, latin1, URL- and form-encoded,
+// JSON-escaped, and base64 or base64url at each of the three byte offsets.
+function plaintextForms(secret: string): { form: string; bytes: Buffer; anyCase?: boolean }[] {
+  const utf8 = Buffer.from(secret, 'utf8');
+  const escaped = secret.replace(
+    /[^\x20-\x7e]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+  const forms = [
+    { form: 'UTF-8', bytes: utf8 },
+    { form: 'UTF-16LE', bytes: Buffer.from(secret, 'utf16le') },
+    { form: 'UTF-16BE', bytes: Buffer.from(secret, 'utf16le').swap16() },
+    { form: 'URL-encoded', bytes: Buffer.from(encodeURIComponent(secret)), anyCase: true },
+    {
+      form: 'form-encoded',
+      bytes: Buffer.from(encodeURIComponent(secret).replace(/%20/g, '+')),
+      anyCase: true,
+    },
+    { form: 'JSON-escaped', bytes: Buffer.from(escaped), anyCase: true },
+  ];
+  if ([...secret].every((c) => c.charCodeAt(0) <= 0xff)) {
+    forms.push({ form: 'latin1', bytes: Buffer.from(secret, 'latin1') });
+  }
+  for (let offset = 0; offset < 3; offset += 1) {
+    // Only the base64 characters that depend on the secret's bytes alone.
+    const all = Buffer.concat([Buffer.alloc(offset), utf8]).toString('base64');
+    const core = all.slice(
+      Math.ceil((offset * 8) / 6),
+      Math.floor(((offset + utf8.length) * 8) / 6),
+    );
+    forms.push({ form: `base64 at ${offset}`, bytes: Buffer.from(core) });
+    forms.push({
+      form: `base64url at ${offset}`,
+      bytes: Buffer.from(core.replace(/\+/g, '-').replace(/\//g, '_')),
+    });
+  }
+  return forms;
+}
+
+/** The forms of `secret` found in `haystack`; empty when there are none. */
+function plaintextIn(haystack: Uint8Array | string, secret: string): string[] {
+  const hay =
+    typeof haystack === 'string'
+      ? Buffer.from(haystack, 'utf8')
+      : Buffer.from(haystack.buffer, haystack.byteOffset, haystack.byteLength);
+  const lower = hay.toString('latin1').toLowerCase();
+  return plaintextForms(secret)
+    .filter((f) =>
+      f.anyCase ? lower.includes(f.bytes.toString('latin1').toLowerCase()) : hay.includes(f.bytes),
+    )
+    .map((f) => f.form);
+}
+
+describe('the plaintext check', () => {
+  it('finds a title in every form it looks for, and nothing where it is absent', () => {
+    const secret = 'Étude Secrète';
+    const hex = (c: string) => c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
+    const samples: Record<string, Uint8Array | string> = {
+      utf8: `{"title":"${secret}"}`,
+      utf16: Buffer.from(`xx${secret}yy`, 'utf16le'),
+      utf16be: Buffer.from(`xx${secret}yy`, 'utf16le').swap16(),
+      latin1: Buffer.from(`xx${secret}yy`, 'latin1'),
+      url: `https://sync.example/v1/blobs/x?t=${encodeURIComponent(secret)}`,
+      form: new URLSearchParams({ t: secret }).toString(),
+      json: `{"t":"${secret.replace(/[^\x20-\x7e]/g, (c) => `\\u${hex(c)}`)}"}`,
+      base64a: Buffer.from(`${secret}!`).toString('base64'),
+      base64b: Buffer.from(`a${secret}`).toString('base64'),
+      base64c: Buffer.from(`ab${secret}z`).toString('base64url'),
+    };
+    for (const [name, sample] of Object.entries(samples)) {
+      expect(plaintextIn(sample, secret), name).not.toEqual([]);
+    }
+    expect(plaintextIn(Buffer.from('Etude Secrete, base64 RXR1ZGU='), secret)).toEqual([]);
+  });
+});
+
+/** Fails with the form when the file holds any of `secrets` in any form. */
+function expectNoPlaintext(file: Uint8Array, secrets: readonly string[]) {
+  expect(file.length).toBeGreaterThan(0);
+  for (const secret of secrets) expect(plaintextIn(file, secret), secret).toEqual([]);
+}
+
 describe('encrypted backup', () => {
   it('round-trips library, progress, days and settings without duplicates', async () => {
     const a = await addLibraryItem(item('Little Scale', [1, 2, 3], 1000));
-    const b = await addLibraryItem(item('Second Study', [4, 5, 6, 7], 2000));
+    const b = await addLibraryItem(item('Étude Secrète', [4, 5, 6, 7], 2000));
     await db.progress.bulkPut([
       { key: `library:${a}`, bestAccuracy: 0.7, runs: 2, lastPlayedAt: 10, secondsPractised: 60 },
       { key: `library:${b}`, bestAccuracy: 0.9, runs: 1, lastPlayedAt: 20, secondsPractised: 30 },
@@ -85,10 +168,14 @@ describe('encrypted backup', () => {
     expect(stages).toEqual(['collecting', 'deriving-key', 'encrypting']);
 
     // Nothing in the clear names a piece.
+    expectNoPlaintext(file, [
+      'Little Scale',
+      'little-scale.mid',
+      'Étude Secrète',
+      'étude-secrète',
+      'never in a backup',
+    ]);
     const text = new TextDecoder('latin1').decode(file);
-    expect(text).not.toContain('Little Scale');
-    expect(text).not.toContain('little-scale.mid');
-    expect(text).not.toContain('never in a backup');
     expect(readBackupManifest(file).format).toBe('opentiles-backup');
     for (const entry of ['index.otr', 'progress.otr', 'settings.otr', 'library/000002.otr']) {
       expect(text).toContain(entry);
@@ -104,8 +191,8 @@ describe('encrypted backup', () => {
     const restored = await allLibraryItems();
     expect(restored.map((i) => i.title).sort()).toEqual([
       'Little Scale',
-      'Second Study',
       'Unrelated',
+      'Étude Secrète',
     ]);
     const scale = restored.find((i) => i.title === 'Little Scale');
     expect(scale?.bytes).toEqual(new Uint8Array([1, 2, 3]));
@@ -206,7 +293,7 @@ function withSheet(title: string, addedAt: number): LibraryItem {
   return {
     ...item(title, [7, 7, 7], addedAt),
     sheet: {
-      fileName: 'Private Sheet Name.pdf',
+      fileName: 'Partition Privée.pdf',
       bytes: PDF,
       addedAt: addedAt + 1,
       map: sheetMap(),
@@ -225,10 +312,7 @@ describe('backup with sheet music', () => {
     };
     await addLibraryItem(sheetOnly);
     const file = await createBackupFile(PASS, weak);
-    const text = new TextDecoder('latin1').decode(file);
-    expect(text).not.toContain('Private Sheet Name');
-    expect(text).not.toContain('Only The Sheet');
-    expect(text).not.toContain('%PDF-');
+    expectNoPlaintext(file, ['Partition Privée', 'Only The Sheet', 'Sheet Study', '%PDF-']);
 
     await clearAll();
     expect(await restoreBackupFile(file, { passphrase: PASS })).toMatchObject({
@@ -238,7 +322,7 @@ describe('backup with sheet music', () => {
     const restored = await allLibraryItems();
     const study = restored.find((i) => i.title === 'Sheet Study');
     expect(study?.sheet).toEqual({
-      fileName: 'Private Sheet Name.pdf',
+      fileName: 'Partition Privée.pdf',
       bytes: PDF,
       addedAt: 5001,
       map: sheetMap(),
@@ -320,7 +404,7 @@ describe('backup with sheet music', () => {
       settings: null,
     });
     expect(summary).toMatchObject({ added: 0, skipped: 2, sheets: 1 });
-    expect((await getLibraryItem(here))?.sheet?.fileName).toBe('Private Sheet Name.pdf');
+    expect((await getLibraryItem(here))?.sheet?.fileName).toBe('Partition Privée.pdf');
     const kept = (await allLibraryItems()).find((i) => i.title === 'Other Piece');
     expect(kept?.sheet?.fileName).toBe('Kept Here.pdf');
   });

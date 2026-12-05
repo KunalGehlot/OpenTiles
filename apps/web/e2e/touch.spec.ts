@@ -48,6 +48,33 @@ function smallControls(page: Page): Promise<string[]> {
 const sideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
+/**
+ * Waits for the web fonts and for every finite animation (pages slide in, panels scale up), so
+ * nothing is measured mid-way. A label still growing to its height, or a control at 98 % of its
+ * size, was what a fixed wait sometimes caught on CI's WebKit.
+ */
+async function settled(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    );
+  });
+}
+
+/** Every control is a finger's size, and nothing scrolls sideways if asked, once settled. */
+async function expectFingerSized(page: Page, where: string, phone = false): Promise<void> {
+  await settled(page);
+  // Polled as well: a layout that settles a frame later passes, a small control never does.
+  await expect.poll(() => smallControls(page), { message: where }).toEqual([]);
+  if (phone) {
+    await expect.poll(() => sideways(page), { message: where }).toBeLessThanOrEqual(0);
+  }
+}
+
 for (const width of [1180, 375]) {
   test(`every control is a finger’s size at ${width} px`, async ({ page, browserName }) => {
     test.skip(browserName === 'firefox', 'Firefox has no mobile emulation in Playwright');
@@ -65,7 +92,7 @@ for (const width of [1180, 375]) {
       await chooser
     ).setFiles([{ name: 'Little Study.mid', mimeType: 'audio/midi', buffer: tinyMidi() }]);
     await expect(page.getByRole('heading', { name: 'Check the import' })).toBeVisible();
-    expect(await smallControls(page), 'import review').toEqual([]);
+    await expectFingerSized(page, 'import review');
     await page.getByRole('button', { name: 'Save to my library' }).click();
     await expect(page).toHaveURL(/#\/practice\/library\//);
 
@@ -82,21 +109,15 @@ for (const width of [1180, 375]) {
     ]) {
       await page.goto(`./${hash}`);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      await page.waitForTimeout(300);
-      expect(await smallControls(page), hash).toEqual([]);
-      if (width < 400) expect(await sideways(page), hash).toBeLessThanOrEqual(0);
+      await expectFingerSized(page, hash, width < 400);
     }
 
     await page.goto('./#/practice/catalogue/twinkle-twinkle');
     await expect(page.locator('.stats')).toBeVisible();
-    expect(await smallControls(page), 'practice').toEqual([]);
-    if (width < 400) expect(await sideways(page), 'practice').toBeLessThanOrEqual(0);
+    await expectFingerSized(page, 'practice', width < 400);
     await page.getByRole('button', { name: 'Options' }).click();
-    // The panel opens from scale(0.98), so a 44 px control measures 43 px until the animation ends;
-    // a fixed wait was not always enough on CI WebKit.
-    await page
-      .locator('.popover__panel')
-      .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-    expect(await smallControls(page), 'practice options').toEqual([]);
+    // The panel opens from scale(0.98), so a 44 px control measures 43 px until it has opened.
+    await expect(page.locator('.popover__panel')).toBeVisible();
+    await expectFingerSized(page, 'practice options');
   });
 }

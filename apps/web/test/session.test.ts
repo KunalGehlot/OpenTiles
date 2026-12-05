@@ -42,14 +42,20 @@ function scale(bars = 4): Song {
 }
 
 function setup(song = scale()) {
-  const clock = { t: 0 };
+  /** `switches` counts the practice clock's switches to the audio clock, as `clockSwitches()`. */
+  const clock = { t: 0, switches: 0 };
   const synth: PianoSynth = {
     volume: 1,
     noteOn: () => ({ stop: () => {} }),
     play: () => ({ stop: () => {} }),
     click: () => {},
   };
-  const session = new PracticeSession(song, () => clock.t, synth);
+  const session = new PracticeSession(
+    song,
+    () => clock.t,
+    synth,
+    () => clock.switches,
+  );
   const clicks: { when: number; accent: boolean }[] = [];
   session.setClickOutput((when, accent) => clicks.push({ when, accent }));
   /** Advances the clock in 1/60 s frames. */
@@ -321,6 +327,36 @@ describe('steady clock', () => {
     expect(Math.abs((seen.at(-1) ?? 0) - audio)).toBeLessThan(0.02);
   });
 
+  it('holds still while the audio clock stands still, then goes on without a step back', async () => {
+    // iPadOS interrupted the sound, or a route change stalled it, with a run on screen: the picture
+    // waits with the sound rather than running ahead and snapping back several times a second.
+    const { steadyClock } = await import('../src/views/session');
+    let perf = 0;
+    let audio = 1;
+    const clock = steadyClock(
+      () => audio,
+      () => perf,
+    );
+    const seen: number[] = [];
+    const frames = (n: number, moving: boolean) => {
+      for (let i = 0; i < n; i++) {
+        perf += 1 / 60;
+        if (moving) audio += 1 / 60;
+        seen.push(clock());
+      }
+    };
+    frames(60, true);
+    const frozenAt = audio;
+    frames(60, false);
+    const whileFrozen = seen.slice(60);
+    frames(60, true);
+    const steps = seen.slice(1).map((t, i) => t - (seen[i] ?? 0));
+    for (const step of steps) expect(step).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...whileFrozen)).toBeLessThan(frozenAt + 0.2);
+    // And it catches up with the sound again.
+    expect(Math.abs((seen.at(-1) ?? 0) - audio)).toBeLessThan(0.02);
+  });
+
   it('jumps to the audio clock when it moves far (a pause, or the clock being swapped)', async () => {
     const { steadyClock } = await import('../src/views/session');
     let perf = 0;
@@ -587,15 +623,37 @@ describe('the clock switching to the audio clock', () => {
     expect(session.renderings()?.asPlayed.map((n) => n.pitch)).toEqual([61, 60, 62, 64, 65]);
   });
 
-  it('shifts active flashes on a short backward clock switch so glows expire promptly', () => {
+  it('moves the run with the switch however small the step back (a page opened a moment ago)', () => {
+    // Sound starts 0.4 s after the page loaded: the page's clock reads 0.4 and the audio clock
+    // begins at 0.02, a step back under CLOCK_SWITCH that is still the switch.
     const { session, clock, run, press } = setup(scale(1));
-    clock.t = 1.0;
+    let seconds = -1;
+    session.onFinish = (_, s) => (seconds = s);
+    clock.t = 0.4;
     press(60);
-    expect(session.flashes).toHaveLength(1);
-    // Short backward step (> 0.05s, e.g. recovering from a brief audio stall).
-    clock.t = 0.75;
-    run(0.4);
-    expect(session.flashes).toEqual([]);
+    clock.t = 0.02;
+    clock.switches = 1;
+    for (const p of [62, 64, 65, 67]) {
+      run(0.05);
+      press(p);
+    }
+    expect(session.status().finished).toBe(true);
+    // The first key to the last: about 0.2 s of presses (less the frame the switch is noticed in),
+    // never negative or zero.
+    expect(seconds).toBeGreaterThan(0.1);
+    expect(seconds).toBeLessThan(0.4);
+    expect(session.status().elapsed).toBeGreaterThan(0.1);
+  });
+
+  it('rides through a small step back of the clock without stopping a run', () => {
+    // Anything under half a second is the audio clock's own unevenness, not the switch to it.
+    const { session, clock, run } = setup();
+    session.setMode('play-along');
+    session.start();
+    run(2);
+    clock.t -= 0.3;
+    run(0.5);
+    expect(session.status().playing).toBe(true);
   });
 });
 
@@ -617,6 +675,24 @@ describe('stuck key guards', () => {
     expect(session.keys.has(60)).toBe(true);
     session.rebuild();
     expect(session.keys.size).toBe(0);
+  });
+});
+
+describe('releasing every key (page hidden, keyboard gone)', () => {
+  it('lets go of held keys and ends their holds when a note-off is lost', () => {
+    const { session, run, press } = setup(scale(1));
+    press(60, 'midi'); // the expected note: lit and held
+    press(63, 'native-midi'); // a wrong one
+    run(0.2);
+    session.releaseAll();
+    expect(session.keys.size).toBe(0);
+    expect(session.holds.get(60)?.end).toBeDefined();
+    run(1);
+    expect(session.flashes).toEqual([]);
+    expect(session.holds.size).toBe(0);
+    // A note-off arriving late changes nothing.
+    session.release(60);
+    expect(session.holdStats).toEqual({ good: 0, short: 1, long: 0 });
   });
 });
 

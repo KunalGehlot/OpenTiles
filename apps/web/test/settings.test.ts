@@ -117,7 +117,7 @@ describe('settings store', () => {
     await loadAppSettings();
     expect(appSettings().largePrint).toBe(false);
     await updateAppSettings({ largePrint: true, leftHanded: true });
-    expect(labelScale()).toBeGreaterThan(1);
+    expect(labelScale()).toBe(1.4);
     expect(
       await getSetting<{ largePrint: boolean }>(APP_SETTINGS_KEY, { largePrint: false }),
     ).toMatchObject({ largePrint: true, leftHanded: true });

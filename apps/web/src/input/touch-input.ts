@@ -34,18 +34,31 @@ export class TouchInput implements InputAdapter {
    * at once. The key's release waits with it.
    */
   waitFor: () => Promise<unknown> | null = () => null;
-  private down = new Set<string>();
+  /** Computer keys down (KeyboardEvent.code) and the pitch each one played. */
+  private down = new Map<string, number>();
   /** Keys and releases held back while waiting, in the order they happened. */
   private queue: Promise<void> | null = null;
 
   async start(): Promise<void> {
     window.addEventListener('keydown', this.keydown);
     window.addEventListener('keyup', this.keyup);
+    window.addEventListener('blur', this.blur);
   }
 
   stop(): void {
     window.removeEventListener('keydown', this.keydown);
     window.removeEventListener('keyup', this.keyup);
+    window.removeEventListener('blur', this.blur);
+  }
+
+  /**
+   * Lets go of every computer key still down. Their keyups never reach this page once it loses
+   * focus (Cmd-Tab, Cmd-Space) or is hidden, and the key would stay lit and play no more.
+   */
+  releaseAll(): void {
+    const pitches = [...this.down.values()];
+    this.down.clear();
+    for (const pitch of pitches) this.release(pitch);
   }
 
   press(pitch: number): void {
@@ -92,14 +105,18 @@ export class TouchInput implements InputAdapter {
     const offset = KEY_MAP[e.code];
     if (offset === undefined || e.repeat || this.down.has(e.code)) return;
     e.preventDefault();
-    this.down.add(e.code);
-    this.press(this.base + offset);
+    const pitch = this.base + offset;
+    this.down.set(e.code, pitch);
+    this.press(pitch);
   };
 
   private keyup = (e: KeyboardEvent) => {
-    const offset = KEY_MAP[e.code];
-    if (offset === undefined) return;
+    // The note the key played: Z or X may have moved the octave while it was down.
+    const pitch = this.down.get(e.code);
+    if (pitch === undefined) return;
     this.down.delete(e.code);
-    this.release(this.base + offset);
+    this.release(pitch);
   };
+
+  private blur = () => this.releaseAll();
 }

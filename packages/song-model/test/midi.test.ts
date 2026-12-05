@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ImportError } from '../src/errors';
 import { importScore } from '../src/import';
 import { midiToSong, parseMidiFile, pickupBeats } from '../src/midi';
 import { looksNotated } from '../src/quantise';
@@ -17,7 +18,7 @@ import type { WrittenNote } from './fixtures';
 const PPQ = 480;
 
 describe('MIDI import', () => {
-  it('parses notes, tempo, names and running status', () => {
+  it('parses notes, tempo and names', () => {
     const track = midiTrack([
       trackName('Little Tune'),
       tempoEvent(0, 100),
@@ -26,7 +27,6 @@ describe('MIDI import', () => {
       noteOn(PPQ, 62),
       noteOff(2 * PPQ, 62),
     ]);
-    // Rewrite the second note-on to use running status (drop its status byte).
     const file = parseMidiFile(midiFile([track]));
     expect(file.notes).toHaveLength(2);
     expect(file.tempos[0]?.bpm).toBeCloseTo(100, 1);
@@ -243,5 +243,86 @@ describe('MIDI import', () => {
         [{ beat: 9, fifths: 2 }],
       ),
     ).toBe(0);
+  });
+});
+
+describe('MIDI parser on real-file structures', () => {
+  const notesOf = (track: number[]) =>
+    parseMidiFile(midiFile([track])).notes.map((n) => [n.channel, n.pitch, n.startTick, n.endTick]);
+
+  it('skips sysex messages, including a GM reset before the first note and an escape', () => {
+    const plain = [noteOn(0, 60), noteOff(PPQ, 60), noteOn(PPQ, 64), noteOff(2 * PPQ, 64)];
+    const withSysex = midiTrack([
+      // GM System On, as many sequencers write it first.
+      { tick: 0, data: [0xf0, 0x05, 0x7e, 0x7f, 0x09, 0x01, 0xf7] },
+      ...plain,
+      // An escaped sysex continuation between the notes.
+      { tick: PPQ, data: [0xf7, 0x02, 0x43, 0x10] },
+    ]);
+    expect(notesOf(withSysex)).toEqual(notesOf(midiTrack(plain)));
+    expect(notesOf(withSysex)).toEqual([
+      [0, 60, 0, PPQ],
+      [0, 64, PPQ, 2 * PPQ],
+    ]);
+  });
+
+  it('reads running status', () => {
+    // Note-on C, then D and both releases with the status byte left out.
+    const bytes = [0x00, 0x90, 60, 80, 0x00, 62, 70, 0x83, 0x60, 60, 0, 0x00, 62, 0];
+    const file = parseMidiFile(midiFile([[...bytes, 0x00, 0xff, 0x2f, 0x00]]));
+    expect(file.notes.map((n) => [n.pitch, n.velocity, n.startTick, n.endTick])).toEqual([
+      [60, 80, 0, PPQ],
+      [62, 70, 0, PPQ],
+    ]);
+  });
+
+  it('pairs overlapping strikes of one key first in, first out', () => {
+    // A re-strike before the release: the first release ends the first strike.
+    const track = midiTrack([
+      noteOn(0, 60, 90),
+      noteOn(240, 60, 50),
+      noteOff(480, 60),
+      noteOff(960, 60),
+    ]);
+    expect(
+      parseMidiFile(midiFile([track])).notes.map((n) => [n.velocity, n.startTick, n.endTick]),
+    ).toEqual([
+      [90, 0, 480],
+      [50, 240, 960],
+    ]);
+  });
+
+  it('keeps the same key on two channels apart', () => {
+    const track = midiTrack([
+      noteOn(0, 60, 80, 0),
+      noteOn(240, 60, 80, 1),
+      noteOff(480, 60, 1),
+      noteOff(960, 60, 0),
+    ]);
+    expect(notesOf(track)).toEqual([
+      [1, 60, 240, 480],
+      [0, 60, 0, 960],
+    ]);
+  });
+
+  it('ends a note that is never released at the end of its track', () => {
+    const track = midiTrack([
+      noteOn(0, 60),
+      noteOn(PPQ, 64),
+      noteOff(2 * PPQ, 64),
+      // A text event marks the end of the music, well after the last release.
+      { tick: 4 * PPQ, data: [0xff, 0x01, 3, 0x65, 0x6e, 0x64] },
+    ]);
+    expect(notesOf(track)).toEqual([
+      [0, 64, PPQ, 2 * PPQ],
+      [0, 60, 0, 4 * PPQ],
+    ]);
+  });
+
+  it('refuses SMPTE timing with a message', () => {
+    // 25 frames per second (0xE7 = -25), 40 ticks per frame.
+    const bytes = midiFile([midiTrack([noteOn(0, 60), noteOff(40, 60)])], 0xe728);
+    expect(() => parseMidiFile(bytes)).toThrow(ImportError);
+    expect(() => parseMidiFile(bytes)).toThrow(/SMPTE/);
   });
 });

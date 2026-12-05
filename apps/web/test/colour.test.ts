@@ -34,6 +34,27 @@ describe('colour maths', () => {
     expect(isDark([238, 242, 240])).toBe(false);
   });
 
+  it('weighs the channels as WCAG does, so green counts most and blue least', () => {
+    expect(luminance([255, 0, 0])).toBeCloseTo(0.2126, 4);
+    expect(luminance([0, 255, 0])).toBeCloseTo(0.7152, 4);
+    expect(luminance([0, 0, 255])).toBeCloseTo(0.0722, 4);
+    // Mid grey is linearised before it is weighed: 128 / 255 is 0.2159, not 0.5.
+    expect(luminance([128, 128, 128])).toBeCloseTo(0.2159, 4);
+    // The linear segment below the 0.03928 knee: 10 / 255 / 12.92.
+    expect(luminance([10, 10, 10])).toBeCloseTo(10 / 255 / 12.92, 6);
+  });
+
+  it('calls a colour dark only below a luminance of 0.2', () => {
+    // 123 is 0.1982 and 124 is 0.2015, a hair either side of the threshold.
+    expect(luminance([123, 123, 123])).toBeLessThan(0.2);
+    expect(luminance([124, 124, 124])).toBeGreaterThan(0.2);
+    expect(isDark([123, 123, 123])).toBe(true);
+    expect(isDark([124, 124, 124])).toBe(false);
+    expect(isDark([128, 128, 128])).toBe(false);
+    expect(isDark([255, 0, 0])).toBe(false);
+    expect(isDark([0, 0, 255])).toBe(true);
+  });
+
   it('mixes two colours', () => {
     expect(mix([0, 0, 0], [255, 255, 255], 0.5)).toEqual([128, 128, 128]);
     expect(mix([10, 20, 30], [10, 20, 30], 0.7)).toEqual([10, 20, 30]);

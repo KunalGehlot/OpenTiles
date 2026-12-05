@@ -70,6 +70,8 @@ export class ScoreController {
   /** The session's way back to the start after a run has been seen (see watchEnd). */
   private returned = false;
   private lastTime = 0;
+  /** Page view: the line (page and top) last scrolled into view (see followLine). */
+  private followed = '';
   /** Beats at which a note starts or ends, sorted: the colours change only when one is passed. */
   private readonly boundaries: number[];
   private readonly detach: () => void;
@@ -168,6 +170,9 @@ export class ScoreController {
     const n = Math.min(Math.max(1, page), this.pages.length);
     this.shown = n;
     this.strip.innerHTML = this.pages[n - 1] ?? '';
+    // A new page starts at its top; the cursor's line is scrolled to again on the next frame.
+    if (this.layout === 'page') this.host.scrollTop = 0;
+    this.followed = '';
     this.elements.clear();
     this.applied.clear();
     this.lastSignature = '';
@@ -424,7 +429,29 @@ export class ScoreController {
       this.cursor.style.height = `${pos.height.toFixed(1)}px`;
     }
     if (this.layout === 'scroll') this.scrollStep(pos && visible ? pos.x : null, beat, dt);
+    else if (pos && visible) this.followLine(pos.top, pos.height);
     this.lastBeat = beat;
+  }
+
+  /**
+   * Page view (P5-09): on a short window a page is taller than its view, so when the cursor moves
+   * to another line, that line is scrolled to the top of the view unless it is already wholly in
+   * view (or, taller than the view, starts at its top). Only on a change of line: a learner who
+   * scrolls to see the rest of a line keeps that until the music moves on, and a smooth scroll is
+   * not restarted every frame. The same as the learner's own sheet music (sheet-controller.ts).
+   */
+  private followLine(top: number, height: number): void {
+    const line = `${this.shown}:${Math.round(top)}`;
+    if (line === this.followed) return;
+    this.followed = line;
+    const { scrollTop, clientHeight } = this.host;
+    if (
+      top >= scrollTop - 1 &&
+      top + Math.min(height, clientHeight) <= scrollTop + clientHeight + 1
+    )
+      return;
+    const reduced = document.documentElement.hasAttribute('data-reduced-motion');
+    this.host.scrollTo({ top: Math.max(0, top), behavior: reduced ? 'auto' : 'smooth' });
   }
 
   private pageAt(beat: number): number | undefined {

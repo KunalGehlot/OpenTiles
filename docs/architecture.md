@@ -196,8 +196,15 @@ synthetic_accuracy -- --nocapture`), single notes and 2–3 note chords between 
 | Wait mode, heavy sustain pedal, 48 kHz | 87.8 %                 | 2.5 %                |
 | Play-along mode, no pedal, 44.1 kHz    | 92.0 %                 | 0.2 %                |
 
-Median decision latency is about 40 ms after the true onset (66 ms for notes below C3). These
-numbers come from a synthesiser, not a piano in a room; the G0 gate is judged on real recordings.
+Median decision latency is about 40 ms after the true onset (66 ms for notes below C3), p90 about
+72 ms. When a wrong note is played instead of the expected one, wait mode reports it as wrong 94.7 %
+of the time without pedal and 80.4 % with heavy pedal; a chord played as expected draws a wrong
+report 0.8 % (no pedal) and 3.3 % (pedal) of the time. Dense chords are the weak spot: a four-note
+chord played as expected draws a wrong report (mostly an octave or a whole tone from an expected
+note) 28.8 % of the time in wait mode and 42.5 % in play-along, so with the microphone a chord drill
+may count a wrong note that was not played (P7-10). The `evaluate` CLI prints these rates too
+("Wrong notes reported", "False wrong reports"). These numbers come from a synthesiser, not a piano
+in a room; the G0 gate is judged on real recordings.
 
 ## Score views
 
@@ -224,6 +231,15 @@ becomes the position through `PracticeSession.seek`, so the score, cursor and fa
 a playing run pauses and Play starts from there (P4-18). A second after a run the whole display returns
 to its start (ADR 0012). The falling notes are drawn from a steady clock
 that follows the audio clock without its buffer-sized steps (`steadyClock`, ADR 0012).
+The practice clock (`now()` in `audio/context.ts`) is the audio clock once sound has run. While iPadOS
+interrupts the sound (Siri, a call, the screen lock) or a route change stalls it, that clock stands still, and
+so does a run: it goes on in step with its sound once the clock moves again, nothing is scheduled ahead of a
+clock that is not moving, and no notes are marked missed in the silence. What the keyboard shows for a played
+key must not wait for the sound, so while the clock stands still for more than a moment the session ages the
+flashes, blooms, key dips, early/late labels and fading hold bars on the page's clock instead
+(`PracticeSession.frame`), and counts that time in a hold's length (P5-09). Keys whose release can never
+arrive are let go: on a hidden page or `pagehide` (fingers, computer keys and MIDI keys alike), on window blur
+(computer keys), when a MIDI keyboard is swapped or disappears, and when a pointer loses its capture.
 
 ## Design system
 
@@ -384,7 +400,9 @@ real devices in the device lab before a release.
   key anywhere on it. One narrow exception (P6-19): a MIDI keyboard that connects by itself starts
   sound when the page has been used before (`navigator.userActivation.hasBeenActive`), and only
   where Web MIDI exists, so never in Safari or the iPad app. A keyboard's own sound (MIDI out)
-  needs no `AudioContext` at all. Left: a visible "Tap to start" state while audio is still locked.
+  needs no `AudioContext` at all. After an iPadOS interruption `audioStarted()` is false until the
+  context runs again, so the next tap or key resumes it; becoming visible again resumes nothing.
+  Left: a visible "Tap to start" state while audio is still locked.
 - [x] Request the microphone with `echoCancellation: false`, `noiseSuppression: false`,
       `autoGainControl: false` (`packages/engine/js/mic-detector.ts`).
 - [x] Feature-detect Web MIDI; never show a broken MIDI option on WebKit (`midiSupported()`; the

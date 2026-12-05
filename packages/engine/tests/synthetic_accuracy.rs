@@ -20,6 +20,55 @@ const FOUR_NOTE_PLAY: (f64, f64) = (0.70, 0.04);
 /// 12 % in wait mode); see `scale_pairs`.
 const SCALES_WAIT: (f64, f64) = (0.84, 0.08);
 const SCALES_PLAY: (f64, f64) = (0.62, 0.06);
+/// Share of chords played exactly as expected that still got a wrong-note report, at most, for the
+/// four-note suites (wait, pedal, play-along) and the scale suites (wait, play-along). Measured on
+/// 2026-12-05: four-note 28.8 % / 34.2 % / 42.5 %, scales 17.4 % / 40.0 %. These are high (see
+/// `four_note`), so they only guard against regressions: with the wait-mode `wrong` threshold
+/// lowered from 0.45 to 0.30, four-note wait rises to 44.2 % and with pedal to 50.0 %.
+const FOUR_NOTE_FALSE: (f64, f64, f64) = (0.35, 0.40, 0.48);
+const SCALES_FALSE: (f64, f64) = (0.22, 0.46);
+
+/// Acceptance rate of the wrong-note pass that moved one expected pitch by `delta` semitones.
+fn substitution_rate(r: &EvalReport, delta: i16) -> f64 {
+    r.wrong_by_substitution
+        .iter()
+        .find(|(d, _)| *d == delta)
+        .map(|(_, t)| t.rate())
+        .expect("substitution measured")
+}
+
+fn assert_false_reports(r: &EvalReport, at_most: f64) {
+    assert!(
+        r.false_wrong.rate() <= at_most,
+        "false wrong-note reports {}",
+        r.false_wrong.rate()
+    );
+}
+
+/// Wrong-note reporting, the other half of a wrong-note decision: the note played instead of the
+/// expected one is flagged as wrong, and a chord played as expected rarely is. Bounds are a little
+/// under / over what was measured on 2026-12-05 (see the callers).
+fn assert_wrong_reporting(r: &EvalReport, reported_at_least: f64, false_at_most: f64) {
+    assert!(
+        r.wrong_reported.rate() >= reported_at_least,
+        "wrong notes reported {}",
+        r.wrong_reported.rate()
+    );
+    assert_false_reports(r, false_at_most);
+}
+
+/// An octave off is the commonest mistake the detector has to catch (an octave below a played
+/// note is also the commonest wrong note accepted, see `SCALES_WAIT`), so the ±12 passes are
+/// bounded on their own as well as in the overall wrong-note rate.
+fn assert_octaves_rejected(r: &EvalReport, at_most: f64) {
+    for d in [-12, 12] {
+        let rate = substitution_rate(r, d);
+        assert!(
+            rate <= at_most,
+            "wrong note {d:+} semitones accepted {rate}"
+        );
+    }
+}
 
 fn run_suite(mode: Mode, pedal: bool, seeds: std::ops::Range<u64>, sample_rate: f32) -> EvalReport {
     run_passages(mode, pedal, seeds, sample_rate, &PassageOptions::default())
@@ -70,6 +119,11 @@ fn wait_mode_without_pedal() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
+    // Measured 2026-12-05: -12 0.0 %, +12 2.6 %; reported 94.7 %, false reports 0.8 % of chords
+    // (2/240). With the wait-mode `wrong` threshold raised from 0.45 to 0.80, reported drops
+    // to 79.1 %.
+    assert_octaves_rejected(&r, 0.05);
+    assert_wrong_reporting(&r, 0.90, 0.03);
 }
 
 /// Deliberately harsh: every note rings for 2.5 s under the pedal while random chords across five
@@ -90,22 +144,49 @@ fn wait_mode_with_pedal() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
+    // Measured 2026-12-05: -12 3.0 %, +12 2.6 %; reported 80.4 %, false reports 3.3 % of chords
+    // (8/240). With `wrong` at 0.80, reported drops to 51.9 %.
+    assert_octaves_rejected(&r, 0.06);
+    assert_wrong_reporting(&r, 0.75, 0.06);
 }
 
+/// Play-along errs towards precision (spec §7, step 6): on the same audio and answer key it must
+/// accept fewer wrong notes than wait mode, and no more correct ones.
 #[test]
 fn play_along_mode_is_stricter() {
-    let r = run_suite(Mode::PlayAlong, false, 21..25, 44100.0);
-    println!("Play-along mode, no pedal, 44.1 kHz\n{}", r.summary());
+    let play = run_suite(Mode::PlayAlong, false, 21..25, 44100.0);
+    let wait = run_suite(Mode::Wait, false, 21..25, 44100.0);
+    println!("Play-along mode, no pedal, 44.1 kHz\n{}", play.summary());
+    println!(
+        "Wait mode on the same passages, 44.1 kHz\n{}",
+        wait.summary()
+    );
     assert!(
-        r.correct.rate() >= 0.90,
+        play.correct.rate() >= 0.90,
         "correct-note acceptance {}",
-        r.correct.rate()
+        play.correct.rate()
+    );
+    // Measured 2026-12-05: 0.21 % (2/948). With play-along `accept` at 0.34 or at wait mode's
+    // 0.25 this rises to XXX / 1.69 %.
+    assert!(
+        play.wrong.rate() <= 0.006,
+        "wrong-note acceptance {}",
+        play.wrong.rate()
     );
     assert!(
-        r.wrong.rate() <= 0.02,
-        "wrong-note acceptance {}",
-        r.wrong.rate()
+        play.wrong.rate() < wait.wrong.rate(),
+        "play-along accepts wrong notes at {}, wait mode at {}",
+        play.wrong.rate(),
+        wait.wrong.rate()
     );
+    assert!(
+        play.correct.rate() <= wait.correct.rate(),
+        "play-along accepts correct notes at {}, wait mode at {}",
+        play.correct.rate(),
+        wait.correct.rate()
+    );
+    // Measured 2026-12-05: reported 95.2 %, false reports 3.1 % of chords (5/160).
+    assert_wrong_reporting(&play, 0.90, 0.06);
 }
 
 #[test]
@@ -116,6 +197,9 @@ fn decisions_are_fast_enough() {
     println!("decision latency median {median:.1} ms, p90 {p90:.1} ms");
     // Spec §7 budget: analysis window + hop ≤ 50 ms (bass notes are allowed their longer window).
     assert!(median <= 50.0, "median decision latency {median} ms");
+    // The p90 is set by bass notes, decided `bass_decision_delay_s` (66 ms) after the onset plus
+    // up to a hop. Measured 2026-12-05: 72.4 ms.
+    assert!(p90 <= 80.0, "p90 decision latency {p90} ms");
 }
 
 /// Four-note chords as the chord drills play them (P7-10): sevenths, add9 and sixths, some
@@ -149,6 +233,7 @@ fn four_note_chords_in_wait_mode() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
+    assert_false_reports(&r, FOUR_NOTE_FALSE.0);
 }
 
 #[test]
@@ -168,6 +253,7 @@ fn four_note_chords_with_pedal() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
+    assert_false_reports(&r, FOUR_NOTE_FALSE.1);
 }
 
 #[test]
@@ -187,6 +273,7 @@ fn four_note_chords_in_play_along() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
+    assert_false_reports(&r, FOUR_NOTE_FALSE.2);
 }
 
 /// Scales with both hands as the scale drills play them (P7-22): pairs of notes an octave apart,
@@ -224,6 +311,7 @@ fn scales_hands_together_in_wait_mode() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
+    assert_false_reports(&r, SCALES_FALSE.0);
 }
 
 #[test]
@@ -243,4 +331,5 @@ fn scales_hands_together_in_play_along() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
+    assert_false_reports(&r, SCALES_FALSE.1);
 }
