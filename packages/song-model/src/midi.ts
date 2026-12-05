@@ -87,6 +87,7 @@ export function parseMidiFile(bytes: Uint8Array): MidiFile {
     throw new ImportError('MIDI files with SMPTE timing are not supported.');
   }
   const ppq = division || 480;
+  const warnings: string[] = [];
   const file: MidiFile = {
     format,
     ppq,
@@ -96,6 +97,7 @@ export function parseMidiFile(bytes: Uint8Array): MidiFile {
     timeSignatures: [],
     keySignatures: [],
     pedals: [],
+    warnings,
   };
 
   for (let t = 0; t < ntracks && r.remaining >= 8; t++) {
@@ -117,7 +119,7 @@ export function parseMidiFile(bytes: Uint8Array): MidiFile {
           // Data with no status to continue: the first event of a track, or right after a meta or
           // sysex event, which cancel running status (SMF spec). The bytes cannot be told apart
           // from the next delta time, so the rest of this track is dropped, not guessed at.
-          (file.warnings ??= []).push('This MIDI file is malformed (running status).');
+          warnings.push('This MIDI file is malformed (running status).');
           break;
         }
         tr.pos -= 1;
