@@ -12,6 +12,25 @@ use realfft::RealFftPlanner;
 pub const MAX_EXPECTED: usize = 16;
 /// Onsets whose decisions can be outstanding at once.
 const MAX_PENDING: usize = 8;
+/// Least evidence ([`crate::score::Scorer::score_candidate`]: odd partials for the octave below,
+/// combined score for the octave above) an octave wrong-note candidate must keep once the other
+/// expected notes' partials are discounted, with up to two notes expected, and how much it rises
+/// with each of the next two (larger chords were not measured, so it stops there). Set from the
+/// synthetic set (2026-12-05): false reports on correct four-note chords fall from 29–43 % to
+/// 9–14 % while the single-substitution reports of the standard suites drop by under a point.
+const CLEAN_MIN: f32 = 0.25;
+const CLEAN_PER_NOTE: f32 = 0.04;
+/// Expected notes from which the octave below an expected note is judged on the evidence the other
+/// notes leave it, whatever its pitch. In smaller chords only an octave below that sits on another
+/// expected note's harmonic is: judging every one that way would miss, say, a triad's root played
+/// an octave low in the bass, whose 3rd and 5th partials are the triad's fifth and third.
+const DENSE_CHORD: usize = 4;
+/// The octave above an expected note `e` that scored too low to be accepted is reported only if
+/// `e`'s odd-partial evidence is at most this share of the octave above's: when the octave above
+/// was played instead, `e`'s odd partials hold next to nothing (at most 0.09 of it in nine cases
+/// out of ten on the synthetic set, 0.13 in 19 out of 20); when `e` was played and only scored low
+/// in a dense chord, they mostly hold far more.
+const OCTAVE_ABOVE_ODD_SHARE: f32 = 0.25;
 /// Events buffered per [`Detector::process`] call; extra events are dropped and counted.
 pub const MAX_EVENTS: usize = 64;
 
@@ -431,6 +450,10 @@ impl Detector {
         let mut n_wrong = 0usize;
         let mut tuning_sum = 0.0f32;
         let mut tuning_n = 0u32;
+        // Evidence an octave candidate must keep once the other expected notes' partials are
+        // discounted: the more notes are expected, the more of any candidate's partials they
+        // cover and the more chance coincidences there are.
+        let clean_min = CLEAN_MIN + CLEAN_PER_NOTE * (expected.len().clamp(2, 4) - 2) as f32;
 
         for &e in expected {
             if (e < bass_below) != (band == Band::Bass) {
@@ -438,36 +461,69 @@ impl Detector {
             }
             let se = self.scorer.score(post, diff, e, expected);
             let mut accept = se.score >= th.accept;
+            // The other expected pitches, whose harmonics explain energy a wrong-note candidate
+            // near `e` would otherwise take as its own.
+            let mut others = [0u8; MAX_EXPECTED];
+            let mut n_others = 0usize;
+            for &q in expected {
+                if q != e {
+                    others[n_others] = q;
+                    n_others += 1;
+                }
+            }
+            let others = &others[..n_others];
 
             // Octave below: every partial of `e` is also an (even) partial of the note an octave
             // lower, so `e`'s own evidence can't rule it out. The lower note's odd partials can:
             // fresh energy there means it was played. Spectrally, "the octave below alone" and
             // "both notes" are nearly indistinguishable, so `e` is not accepted at that onset;
-            // playing the extra note is a mistake anyway.
+            // playing the extra note is a mistake anyway. Where the other expected notes can
+            // account for its odd partials, it is only reported as played if they stand out
+            // beyond that: in a scale played two octaves apart the octave in between is made of
+            // the lower note's harmonics, and in a chord of four or more most of its partials
+            // belong to other chord notes.
             if e >= PIANO_LOW + 12 && !expected.contains(&(e - 12)) {
                 let low = e - 12;
                 let sl = self.scorer.score(post, diff, low, expected);
                 if sl.odd >= th.octave_below {
-                    push_wrong(&mut wrong, &mut n_wrong, low, sl.odd, sl.odd);
                     accept = false;
+                    let explained =
+                        expected.len() >= DENSE_CHORD || self.scorer.is_harmonic_of(low, others);
+                    if !explained
+                        || self.scorer.score_candidate(post, diff, low, others).odd >= clean_min
+                    {
+                        push_wrong(&mut wrong, &mut n_wrong, low, sl.odd, sl.odd);
+                    }
                 }
             }
-            // Neighbouring semitones and tones.
+            // Neighbouring semitones and tones. One that sits on a harmonic of another expected
+            // note is that note's energy, not a wrong note, while `e` itself sounds.
             for d in [-2i16, -1, 1, 2] {
                 let w = e as i16 + d;
                 if w < PIANO_LOW as i16 || w > PIANO_HIGH as i16 || expected.contains(&(w as u8)) {
                     continue;
                 }
                 let sw = self.scorer.score(post, diff, w as u8, expected);
-                if is_wrong(&sw, &se, th) {
+                if is_wrong(&sw, &se, th)
+                    && !(se.score >= th.accept && self.scorer.is_harmonic_of(w as u8, others))
+                {
                     push_wrong(&mut wrong, &mut n_wrong, w as u8, sw.score, sw.odd);
                 }
             }
             // Octave above: fully explained by `e` when `e` sounds, so only a candidate when `e`
-            // was not accepted.
-            if !accept && e + 12 <= PIANO_HIGH && !expected.contains(&(e + 12)) {
+            // scored too low to be accepted (not when the octave-below test alone rejected it),
+            // `e`'s odd partials, which the octave above cannot explain, are nearly silent, and
+            // enough of its evidence is left once the other expected notes are accounted for.
+            if se.score < th.accept && e + 12 <= PIANO_HIGH && !expected.contains(&(e + 12)) {
                 let sa = self.scorer.score(post, diff, e + 12, expected);
-                if sa.score >= th.wrong {
+                if sa.score >= th.wrong
+                    && se.odd <= OCTAVE_ABOVE_ODD_SHARE * sa.odd
+                    && self
+                        .scorer
+                        .score_candidate(post, diff, e + 12, others)
+                        .score
+                        >= clean_min
+                {
                     push_wrong(&mut wrong, &mut n_wrong, e + 12, sa.score, sa.odd);
                 }
             }
@@ -616,6 +672,49 @@ mod tests {
         let ev = run(&[note(48, 0.3)], &[60], 5);
         assert!(accepted(&ev).is_empty(), "octave below accepted");
         assert!(wrong(&ev).contains(&48));
+    }
+
+    #[test]
+    fn a_scale_two_octaves_apart_draws_no_wrong_report() {
+        // The octave between the hands is made of the lower note's harmonics, and the octave
+        // above the upper one of the upper note's: neither was played.
+        for seed in 20..26 {
+            let ev = run(&[note(50, 0.3), note(74, 0.3)], &[50, 74], seed);
+            assert!(wrong(&ev).is_empty(), "seed {seed}: {:?}", wrong(&ev));
+        }
+    }
+
+    #[test]
+    fn reports_a_triad_root_played_an_octave_low() {
+        // The low root's 3rd and 5th partials fall on the triad's fifth and third, which are
+        // played; its fundamental and 7th partial are its own.
+        for (low, triad) in [(48u8, [60u8, 64, 67]), (43, [55, 59, 62])] {
+            for seed in 30..34 {
+                let ev = run(
+                    &[note(low, 0.3), note(triad[1], 0.3), note(triad[2], 0.3)],
+                    &triad,
+                    seed,
+                );
+                assert!(
+                    !accepted(&ev).contains(&triad[0]),
+                    "seed {seed}: root accepted"
+                );
+                assert!(wrong(&ev).contains(&low), "seed {seed}: {:?}", wrong(&ev));
+            }
+        }
+    }
+
+    #[test]
+    fn reports_the_octave_above_inside_a_chord() {
+        for seed in 40..44 {
+            let ev = run(
+                &[note(72, 0.3), note(64, 0.3), note(67, 0.3)],
+                &[60, 64, 67],
+                seed,
+            );
+            assert!(!accepted(&ev).contains(&60), "seed {seed}: C4 accepted");
+            assert!(wrong(&ev).contains(&72), "seed {seed}: {:?}", wrong(&ev));
+        }
     }
 
     #[test]
