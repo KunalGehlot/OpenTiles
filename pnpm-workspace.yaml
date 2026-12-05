@@ -20,7 +20,14 @@ overrides:
   # Build and lint tools only (workbox-build's glob 11, ESLint's minimatch 10) had advisories
   # (GHSA AbortSignal bypass, globparts ReDoS); the patched majors keep the same API.
   'glob@>=9.0.0 <14.0.2': ^14.0.6
-  'minimatch@>=7.0.0 <11.0.1': ^11.0.8
+  # ESLint's minimatch 11.0.9 and cross-spawn 7.0 have advisories since (GHSA-3924-r96c-gp9w, cross-spawn
+  # GHSA-ghv9-86vm-4v8m, -m6qr-m48x-3xhh, -w3gc-668g-rf8f); the patched releases are in the same majors.
+  'minimatch@>=7.0.0 <11.0.10': ^11.0.10
+  'cross-spawn@>=7.0.0 <7.1.1': ^7.1.2
+  # @capacitor/cli (iPad shell dev tool) asks for tar ^7, which has advisories; it only calls
+  # extract({ file, cwd }) for the cap add / migrate-spm templates, and tar 8 keeps extract and a
+  # CommonJS require export.
+  'tar@<8.0.0': ^8.0.5
 
 auditConfig:
   ignoreGhsas:
