@@ -66,21 +66,45 @@ export interface CrashMeta {
   context?: Record<string, string | number | boolean>;
 }
 
-/** Builds a report from an error and scrubs every free-text field. */
+/** Scrubbed text read past the cut, so what the cut splits is still matched whole. */
+const SCRUB_MARGIN = 1000;
+
+/**
+ * Scrubs, then cuts to `limit`. Cutting first would split a title, quoted text or a file name at
+ * the cut, and its first half would no longer match and be sent. The scrub reads only a little
+ * past the cut: some of its patterns slow down quadratically on long text.
+ */
+function scrubAndCut(
+  text: string,
+  sensitive: SensitiveStrings,
+  origin: string,
+  limit: number,
+): string {
+  const margin = Math.max(SCRUB_MARGIN, ...sensitive.names.map((n) => n.length + 1));
+  const window = text.slice(0, limit + margin);
+  let out = scrubCrashText(window, sensitive, origin);
+  // The window's own end can split something too. Its first half ends the scrubbed text; drop
+  // that end, in case scrubbing shortened the text before it enough to bring it under the limit.
+  if (text.length > window.length) out = out.slice(0, Math.max(0, out.length - margin));
+  return out.slice(0, limit);
+}
+
+/** Builds a report from an error and scrubs every free-text field before it is cut to size. */
 export function buildScrubbedReport(
   error: unknown,
   meta: CrashMeta,
   sensitive: SensitiveStrings,
   origin = '',
 ): CrashReportInput {
-  const report = buildCrashReport(error, meta);
+  const err = error instanceof Error ? error : new Error(String(error));
+  // `buildCrashReport` cuts the message and stack before the titles here are known; only its other
+  // fields are used. The text is taken from the error as it was thrown.
+  const { stack: _cut, ...report } = buildCrashReport(err, meta);
   const clean: CrashReportInput = {
     ...report,
-    message: scrubCrashText(report.message, sensitive, origin).slice(0, 1000),
+    message: scrubAndCut(`${err.name}: ${err.message}`, sensitive, origin, 1000),
   };
-  if (report.stack !== undefined) {
-    clean.stack = scrubCrashText(report.stack, sensitive, origin).slice(0, 8000);
-  }
+  if (err.stack) clean.stack = scrubAndCut(err.stack, sensitive, origin, 8000);
   return clean;
 }
 

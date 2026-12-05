@@ -77,6 +77,103 @@ describe('crash report scrubbing', () => {
     expect(report).toMatchObject({ app: 'web', version: '0.1.0', context: { kind: 'error' } });
   });
 
+  it('matches a stored title whatever its case in the message', () => {
+    // No quotes and no file extension, so only the title rule can remove it.
+    const out = scrubCrashText('Cannot render MY SECRET WALTZ in bar 3, then my secret waltz', {
+      names: ['My Secret Waltz'],
+    });
+    expect(out).toBe('Cannot render [title] in bar 3, then [title]');
+  });
+
+  it('removes the longer of two titles whole, in any order, and ignores empty names', () => {
+    expect(
+      scrubCrashText('Stuck on My Secret Waltz', { names: ['Waltz', 'My Secret Waltz'] }),
+    ).toBe('Stuck on [title]');
+    expect(scrubCrashText('abc', { names: ['', ' ', 'x'] })).toBe('abc');
+    expect(
+      scrubCrashText('Failed: C++ Étude (No. 1) [draft] here', {
+        names: ['C++ Étude (No. 1) [draft]'],
+      }),
+    ).toBe('Failed: [title] here');
+  });
+
+  it('keeps a report within 1000 characters for the message and 8000 for the stack', () => {
+    const error = new Error('word '.repeat(1000));
+    error.stack = 'at frame '.repeat(2000);
+    const report = buildScrubbedReport(error, { app: 'web', version: '1' }, { names: [] });
+    expect(report.message.length).toBeLessThanOrEqual(1000);
+    expect(report.message.length).toBeGreaterThan(900);
+    expect(report.stack?.length).toBeLessThanOrEqual(8000);
+    expect(report.stack?.length).toBeGreaterThan(7900);
+  });
+
+  // The message is cut to 1000 characters and the stack to 8000. Text cut there must still be
+  // removed: a title, quoted text or a file name cut in two no longer matches as a whole, and its
+  // first half must not be sent.
+  const title = 'My Secret Waltz';
+  const fill = (n: number) => 'ab '.repeat(Math.ceil(n / 3)).slice(0, n);
+  const report = (message: string, stack?: string) => {
+    const error = new Error(message);
+    error.stack = stack ?? 'Error\n    at f (/assets/index.js:1:1)';
+    return buildScrubbedReport(error, { app: 'web', version: '1' }, { names: [title] });
+  };
+
+  it('leaves no part of a title cut at the end of the message', () => {
+    // `Error: ` comes first, so the message starts at character 7.
+    for (let start = 1000 - 7 - title.length; start <= 1000 - 7; start += 1) {
+      const message = report(`${fill(start)}${title} and more`).message;
+      expect(message, `title at ${start}`).not.toMatch(/\bM(y( S(e(c(r(et?)?)?)?)?)?)?$/);
+      expect(message, `title at ${start}`).not.toMatch(/secr|waltz/i);
+    }
+  });
+
+  it('leaves no part of a title cut at the end of the stack', () => {
+    for (let start = 8000 - title.length; start <= 8000; start += 1) {
+      const stack = report('x', `${fill(start)}${title} and more`).stack ?? '';
+      expect(stack, `title at ${start}`).not.toMatch(/\bM(y( S(e(c(r(et?)?)?)?)?)?)?$/);
+      expect(stack, `title at ${start}`).not.toMatch(/secr|waltz/i);
+    }
+  });
+
+  it('leaves no part of quoted text or a file name cut at the end of the message', () => {
+    for (let start = 1000 - 7 - 20; start <= 1000 - 7; start += 1) {
+      const quoted = report(`${fill(start)}“Moonlight Medley” and more`).message;
+      expect(quoted, `quote at ${start}`).not.toMatch(/moonl|medl/i);
+      const file = report(`${fill(start)}lieblingslied.musicxml and more`).message;
+      expect(file, `file at ${start}`).not.toMatch(/liebl/i);
+    }
+  });
+
+  it('leaves no part of a title cut where a very long message is first shortened', () => {
+    // Most of the start is one long data URL, which becomes "[data-url]"; text far past character
+    // 1000 then moves up into what is sent.
+    const dataUrl = `data:text/plain;base64,${'QUJD'.repeat(400)}`;
+    for (let cut = 1500; cut <= 2600; cut += 1) {
+      const start = cut - dataUrl.length - 1;
+      if (start < 0) continue;
+      const message = report(`${dataUrl} ${fill(start)}${title}${fill(5000)}`).message;
+      expect(message, `title at ${cut}`).not.toMatch(/\bM(y( S(e(c(r(et?)?)?)?)?)?)?\b/);
+      expect(message, `title at ${cut}`).not.toMatch(/secr|waltz/i);
+    }
+  });
+
+  it('stays fast on a very long message and stack', () => {
+    // A long run of file-name characters is the slow case for the file-name pattern.
+    const long = new Error('a'.repeat(200_000));
+    long.stack = 'b'.repeat(200_000);
+    const t0 = performance.now();
+    const r = buildScrubbedReport(long, { app: 'web', version: '1' }, { names: [title] });
+    expect(performance.now() - t0).toBeLessThan(2000);
+    expect(r.message.length).toBeLessThanOrEqual(1000);
+  });
+
+  it('removes long opaque ids and fragments outside the routes it knows', () => {
+    expect(scrubCrashText('lookup abcdefghijklmnopqrstuvwxyz0123 failed')).toBe(
+      'lookup [id] failed',
+    );
+    expect(scrubCrashText('open x#private-section now')).toBe('open x#[removed] now');
+  });
+
   it('reduces the user agent to OS and browser family', () => {
     expect(
       coarsePlatform(
