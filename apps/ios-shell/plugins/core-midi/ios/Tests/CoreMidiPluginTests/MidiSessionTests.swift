@@ -36,6 +36,10 @@ final class MidiSessionTests: XCTestCase {
         ]) { list in
             MidiSession.receive(list) { received.append(($0, $1)) }
         }
+        // Checked first: indexing a shorter list below would crash the test run, not fail it.
+        guard received.count == 4 else {
+            return XCTFail("Expected 4 notes, got \(received.map { $0.0 })")
+        }
         XCTAssertEqual(received.map { $0.0 }, [
             MidiNote(isOn: true, channel: 0, pitch: 60, velocity: 100),
             MidiNote(isOn: false, channel: 1, pitch: 60, velocity: 64),
