@@ -144,16 +144,24 @@ describe('crash report scrubbing', () => {
     }
   });
 
-  it('leaves no part of a title cut where a very long message is first shortened', () => {
+  it('leaves nothing split where a very long message is first shortened', () => {
     // Most of the start is one long data URL, which becomes "[data-url]"; text far past character
-    // 1000 then moves up into what is sent.
+    // 1000 then moves up into what is sent. The scrub reads 2000 characters of a long message.
     const dataUrl = `data:text/plain;base64,${'QUJD'.repeat(400)}`;
     for (let cut = 1500; cut <= 2600; cut += 1) {
       const start = cut - dataUrl.length - 1;
       if (start < 0) continue;
-      const message = report(`${dataUrl} ${fill(start)}${title}${fill(5000)}`).message;
-      expect(message, `title at ${cut}`).not.toMatch(/\bM(y( S(e(c(r(et?)?)?)?)?)?)?\b/);
-      expect(message, `title at ${cut}`).not.toMatch(/secr|waltz/i);
+      for (const secret of [title, '“Moonlight Medley”', 'lieblingslied.musicxml']) {
+        const message = report(`${dataUrl} ${fill(start)}${secret} ${fill(5000)}`).message;
+        expect(message, `${secret} at ${cut}`).not.toMatch(/\bM(y( S(e(c(r(et?)?)?)?)?)?)?\b/);
+        expect(message, `${secret} at ${cut}`).not.toMatch(/secr|waltz|moonl|medl|liebl/i);
+        // What comes before is kept.
+        expect(message, `${secret} at ${cut}`).toMatch(/^Error: \[data-url\] /);
+        const read = 2000 - 'Error: '.length - dataUrl.length - 1;
+        expect(message.length).toBeGreaterThanOrEqual(
+          'Error: [data-url] '.length + Math.min(start, read) - 20,
+        );
+      }
     }
   });
 
@@ -164,7 +172,9 @@ describe('crash report scrubbing', () => {
     const t0 = performance.now();
     const r = buildScrubbedReport(long, { app: 'web', version: '1' }, { names: [title] });
     expect(performance.now() - t0).toBeLessThan(2000);
-    expect(r.message.length).toBeLessThanOrEqual(1000);
+    // The run is one long id; a report is never left empty, which the server would refuse.
+    expect(r.message).toBe('Error: [id]');
+    expect(r.stack).toBe('[id]');
   });
 
   it('removes long opaque ids and fragments outside the routes it knows', () => {
