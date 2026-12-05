@@ -973,6 +973,12 @@ function PracticeView({
     };
   });
 
+  // The on-screen and computer keys are wired (the session effect above ran first): tests wait for
+  // this rather than for the first frame drawn.
+  useEffect(() => {
+    wrapRef.current?.setAttribute('data-ready', '');
+  }, []);
+
   const toggle = async () => {
     // Stopping needs no sound, so it never waits for the browser to start audio (which can take
     // up to two seconds where it never starts): the keyboard and the screen stop at once.
