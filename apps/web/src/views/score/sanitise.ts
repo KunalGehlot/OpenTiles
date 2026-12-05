@@ -16,7 +16,31 @@ const EVENT_HANDLERS = /([\s/"'])on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
 const EXTERNAL_LINKS =
   /([\s/"'])(?:xlink:)?href\s*=\s*(?:"(?!#)[^"]*"|'(?!#)[^']*'|(?!["'#])[^\s>]+)/gi;
 
-/** The SVG without scripts, event handlers, external links and embedded foreign content. */
+// CSS that fetches something: a url(), image() or image-set() whose address is not inside the
+// drawing (`#id`) or the data itself (`data:`; Verovio embeds its music font that way), an
+// @import, or a CSS escape or character reference, which can spell any of these (`u\72l(`,
+// `u&#114;l(`) in ways a pattern cannot follow. Verovio writes none of them.
+const FETCHES = String.raw`[\\&]|@import|\b(?:url|image|image-set|src)\s*\((?![\s'"]*(?:#|data:))`;
+const CSS_FETCH = new RegExp(FETCHES, 'i');
+// A style sheet is dropped whole when it fetches something; an unclosed one runs to the end.
+const STYLE_SHEETS = /<\s*style\b[^>]*>[\s\S]*?(?:<\s*\/\s*style\s*>|$)/gi;
+// Any attribute can hold CSS (style, fill, filter, mask, cursor, ...), so an attribute whose value
+// fetches something goes, whatever its name. Quoted values: only such attributes match, so a kept
+// attribute never uses up the quote that separates the next one; the lookahead finds the closing
+// quote first, so an unclosed value fails at once instead of being searched from every `url(`.
+const NAME_IS = String.raw`([\s/"'])[a-z][\w:.-]*\s*=\s*`;
+const FETCHING_QUOTED = new RegExp(
+  String.raw`${NAME_IS}(?:"(?=[^"]*")[^"]*?(?:${FETCHES})[^"]*"|'(?=[^']*')[^']*?(?:${FETCHES})[^']*')`,
+  'gi',
+);
+// Unquoted values run to the next white space or `>`, as the browser reads them, and are judged
+// whole: a lazy search for a fetch from every separator inside one long value would be quadratic.
+const UNQUOTED = new RegExp(String.raw`${NAME_IS}([^\s>"'][^\s>]*)`, 'gi');
+
+/**
+ * The SVG without scripts, event handlers, external links, CSS that fetches something and embedded
+ * foreign content.
+ */
 export function sanitiseSvg(svg: string): string {
   let out = svg;
   // Run until a pass changes nothing, so nested or split tags cannot rebuild a blocked one. Every
@@ -26,7 +50,12 @@ export function sanitiseSvg(svg: string): string {
     const next = out
       .replace(BLOCKED_ELEMENTS, '')
       .replace(EVENT_HANDLERS, '$1')
-      .replace(EXTERNAL_LINKS, '$1');
+      .replace(EXTERNAL_LINKS, '$1')
+      .replace(STYLE_SHEETS, (sheet) => (CSS_FETCH.test(sheet) ? '' : sheet))
+      .replace(FETCHING_QUOTED, '$1')
+      .replace(UNQUOTED, (attribute, separator: string, value: string) =>
+        CSS_FETCH.test(value) ? separator : attribute,
+      );
     if (next === out) return out;
     out = next;
   }
