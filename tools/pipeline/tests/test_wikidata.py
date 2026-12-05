@@ -204,7 +204,9 @@ class CommittedCacheTest(unittest.TestCase):
     def test_catalogue_matches_cache(self):
         """Every named creator in the catalogue is in the committed cache and agrees with it."""
         wd = wikidata.Wikidata(wikidata.Cache.load(), None)
-        for piece in load_pieces():
+        pieces = load_pieces()
+        self.assertGreater(len(pieces), 0)
+        for piece in pieces:
             errors, notes = wikidata.check_record(piece.record, wd)
             self.assertEqual(errors, [], piece.slug)
             self.assertEqual(notes, [], piece.slug)

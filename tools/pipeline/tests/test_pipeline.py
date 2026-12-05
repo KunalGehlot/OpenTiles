@@ -233,10 +233,72 @@ class ValidateTest(unittest.TestCase):
         self.assertTrue(any("partwise" in e for e in errors))
         self.assertTrue(any("folder name" in e for e in errors))
 
+    def test_boolean_is_not_a_death_year(self):
+        # bool is an int in Python: True would otherwise read as "died in year 1".
+        for value in (True, False):
+            r = copy.deepcopy(GOOD)
+            r["composer_death_year"] = value
+            self.assertIn("field 'composer_death_year' has the wrong type", self.check(r))
+            r = copy.deepcopy(GOOD)
+            r["lyricist"] = "Someone"
+            r["lyricist_death_year"] = value
+            self.assertIn("field 'lyricist_death_year' has the wrong type", self.check(r))
+        for key, value in (("difficulty", True), ("print_year", True)):
+            r = copy.deepcopy(GOOD)
+            r[key] = value
+            self.assertIn(f"field '{key}' has the wrong type", self.check(r))
+        r = copy.deepcopy(GOOD)
+        r["traditional"] = 1
+        self.assertIn("field 'traditional' has the wrong type", self.check(r))
+
+    def test_float_and_string_years_are_wrong_type(self):
+        for value in (1925.0, "1925"):
+            r = copy.deepcopy(GOOD)
+            r["composer_death_year"] = value
+            self.assertIn("field 'composer_death_year' has the wrong type", self.check(r))
+
+    def test_missing_year_is_not_free_unless_traditional(self):
+        r = copy.deepcopy(GOOD)
+        r["composer_death_year"] = None
+        self.assertTrue(any("1955 or earlier" in e for e in self.check(r)))
+        r["traditional"] = True
+        self.assertEqual(self.check(r), [])
+        # A lyricist with no death year is never free, even for a traditional tune.
+        r["lyricist"] = "Someone"
+        r["lyricist_death_year"] = None
+        self.assertTrue(any("lyricist must have died" in e for e in self.check(r)))
+
+    def test_term_check_must_pass(self):
+        r = copy.deepcopy(GOOD)
+        r["eu_term_check"] = {"result": "fail", "date": "2026-10-07"}
+        self.assertTrue(any("eu_term_check must record result 'pass'" in e for e in self.check(r)))
+        r["eu_term_check"] = {"date": "2026-10-07"}
+        self.assertTrue(any("eu_term_check must record result 'pass'" in e for e in self.check(r)))
+
+    def test_missing_provenance_is_an_error(self):
+        self.assertEqual(self.check({}), ["missing provenance.json"])
+
+    def test_source_url_must_be_https(self):
+        r = copy.deepcopy(GOOD)
+        r["source_url"] = "http://example.org/piece"
+        self.assertIn("source_url must be an https:// link", self.check(r))
+
+    def test_difficulty_range(self):
+        for value in (0, 6):
+            r = copy.deepcopy(GOOD)
+            r["difficulty"] = value
+            self.assertIn("difficulty must be 1 to 5", self.check(r))
+        for value in (1, 5):
+            r = copy.deepcopy(GOOD)
+            r["difficulty"] = value
+            self.assertEqual(self.check(r), [])
+
     def test_real_catalogue_is_valid(self):
         from catalogue_lib import load_pieces
 
-        for piece in load_pieces():
+        pieces = load_pieces()
+        self.assertGreater(len(pieces), 0)
+        for piece in pieces:
             self.assertEqual(validate_piece(piece, 2026), [], piece.slug)
 
 
@@ -291,6 +353,13 @@ class SongLevelsTest(unittest.TestCase):
         errors = validate_songs([a, b])
         self.assertEqual(len(errors), 1)
         self.assertIn("composer_death_year", errors[0])
+
+    def test_levels_must_agree_on_the_lyricist(self):
+        a = self.piece("a", song="s", variant="Melody", lyricist="Someone", lyricist_death_year=1900)
+        b = self.piece("b", song="s", variant="Full", lyricist="Someone", lyricist_death_year=1901)
+        self.assertTrue(any("lyricist_death_year" in e for e in validate_songs([a, b])))
+        c = self.piece("b", song="s", variant="Full", lyricist="Other", lyricist_death_year=1900)
+        self.assertTrue(any("disagree on lyricist" in e for e in validate_songs([a, c])))
 
     def test_variant_labels_are_unique_within_a_song(self):
         a = self.piece("a", song="s", variant="Melody")
