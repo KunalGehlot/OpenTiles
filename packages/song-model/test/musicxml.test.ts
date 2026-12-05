@@ -181,4 +181,42 @@ describe('playbackOrder', () => {
       ]),
     ).toEqual([0, 1, 0, 1, 2, 3, 2, 3]);
   });
+
+  describe('direction offset on tempo marks', () => {
+    const withOffset = (offset: string) =>
+      parse(
+        score([
+          [
+            {
+              attributes: attrs({ divisions: 2, fifths: 0, beats: 4 }),
+              content:
+                tempo(100) +
+                note({ step: 'C', octave: 4, duration: 2 }) +
+                note({ step: 'D', octave: 4, duration: 2 }) +
+                `<direction><direction-type><words>faster</words></direction-type>${offset}<sound tempo="140"/></direction>` +
+                note({ step: 'E', octave: 4, duration: 2 }),
+            },
+          ],
+        ]),
+      );
+
+    it('moves a tempo change by the offset when it affects sound', () => {
+      expect(withOffset('<offset sound="yes">-1</offset>').tempos).toEqual([
+        { beat: 0, bpm: 100 },
+        { beat: 1.5, bpm: 140 },
+      ]);
+      expect(withOffset('<offset sound="yes">1</offset>').tempos[1]).toEqual({
+        beat: 2.5,
+        bpm: 140,
+      });
+      // Never before the start.
+      expect(withOffset('<offset sound="yes">-9</offset>').tempos).toEqual([{ beat: 0, bpm: 140 }]);
+    });
+
+    it('leaves the tempo where the direction stands without sound="yes"', () => {
+      expect(withOffset('<offset>-1</offset>').tempos[1]).toEqual({ beat: 2, bpm: 140 });
+      expect(withOffset('<offset sound="no">-1</offset>').tempos[1]).toEqual({ beat: 2, bpm: 140 });
+      expect(withOffset('').tempos[1]).toEqual({ beat: 2, bpm: 140 });
+    });
+  });
 });
