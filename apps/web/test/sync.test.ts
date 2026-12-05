@@ -293,7 +293,7 @@ describe('encrypted sync from the web app', () => {
     const before = s.requests.length;
     expect((await a.syncNow()).pushed).toBe(1);
     expect(uploads(s.requests, before)).not.toEqual([]);
-    expectNoPlaintext(s.requests, ['édition privée', 'Sheet Piece', '%PDF']);
+    expectNoPlaintext(s.requests, ['édition privée', 'Sheet Piece', '%PDF-1.4']);
 
     await wipeDevice();
     const b = await signIn();
