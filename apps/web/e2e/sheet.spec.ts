@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { scanPdf, scorePdf } from '../../../packages/sheet/test/fixtures';
 import type { FixtureBar } from '../../../packages/sheet/test/fixtures';
+import { recordCspViolations } from './practice-helpers';
 
 /** The elements that reach past the right edge of the window, for a failure message. */
 function sticksOut(page: Page): Promise<string> {
@@ -189,9 +190,7 @@ test('the Sheet view draws the learner’s PDF and the highlight follows the mus
 }) => {
   test.setTimeout(90_000);
   const problems: string[] = [];
-  page.on('console', (m) => {
-    if (/content security policy|refused to/i.test(m.text())) problems.push(m.text());
-  });
+  const csp = await recordCspViolations(page);
   page.on('pageerror', (e) => problems.push(String(e)));
   const id = await addPiece(page, {
     title: 'Sheet test',
@@ -242,6 +241,7 @@ test('the Sheet view draws the learner’s PDF and the highlight follows the mus
       .toBeLessThanOrEqual(0);
   }
   expect(problems).toEqual([]);
+  expect(await csp()).toEqual([]);
 });
 
 test('bars can be adjusted, and the corrections are kept', async ({ page }) => {

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { practiceReady } from './practice-helpers';
 
 // P5-09: from Home to playing in two clicks at most. Only the clicks named in each test are made;
 // everything after them is the learner playing notes on the computer keyboard.
@@ -51,6 +52,7 @@ test('a piece in the library is playing two clicks after opening the app', async
   await expect(page).toHaveURL(/#\/practice\/library\//);
   const stats = page.locator('.stats');
   await expect(stats).toContainText('Step 1/4');
+  await practiceReady(page);
   await page.keyboard.press('KeyA');
   await expect(stats).toContainText('Step 2/4');
 });

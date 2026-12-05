@@ -252,10 +252,42 @@ test('the pinned header follows a key and clef change and stays one header after
       ],
     });
 
-  // A narrower window moves the score under the edge; still one header, never two overlaid.
+  // A narrower window moves the score under the edge; still one header, never two overlaid, in
+  // any frame of the re-layout, and still the one for where the score is.
+  await page.evaluate(() => {
+    const w = window as unknown as { regions: { most: number; frames: number } };
+    w.regions = { most: 0, frames: 0 };
+    const sample = () => {
+      const shown = [
+        ...document.querySelectorAll<SVGGElement>('[data-testid="score-key"] g.ot-key-region'),
+      ].filter((g) => g.style.display !== 'none').length;
+      w.regions.most = Math.max(w.regions.most, shown);
+      w.regions.frames += 1;
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
   await page.setViewportSize({ width: 700, height: 800 });
-  await page.waitForTimeout(400);
-  expect((await shownGlyphs(page)).regions).toBeLessThanOrEqual(1);
+  await expect
+    .poll(() => shownGlyphs(page))
+    .toEqual({
+      visible: true,
+      regions: 1,
+      staves: [
+        { clef: 'E050', key: flats },
+        { clef: 'E050', key: flats },
+      ],
+    });
+  // Half a second more of frames after the re-layout settled, then every frame had one header.
+  const regions = await page.evaluate(
+    () =>
+      new Promise<{ most: number; frames: number }>((resolve) => {
+        const w = window as unknown as { regions: { most: number; frames: number } };
+        window.setTimeout(() => requestAnimationFrame(() => resolve(w.regions)), 500);
+      }),
+  );
+  expect(regions.frames).toBeGreaterThan(5);
+  expect(regions.most).toBe(1);
 });
 
 test('a single staff gets its pinned clef and key signature too', async ({ page }) => {
