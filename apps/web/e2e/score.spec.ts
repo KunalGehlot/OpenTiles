@@ -422,8 +422,11 @@ test('the scrolling score returns to its start after a wait-mode run', async ({ 
 });
 
 test('the engraved pages go back to the first page after a run', async ({ page }) => {
+  // Greensleeves: several pages at every page-view height, now that the pages are fitted to the
+  // view (P5-09); a shorter piece fits one page on the ipad project. Its run takes about 25 s.
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 700, height: 600 });
-  await page.goto('./#/practice/catalogue/minuet-in-g-melody');
+  await page.goto('./#/practice/catalogue/greensleeves-melody');
   await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sheet' }).click();
   await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
   const pager = page.locator('.ot-score-pager');
@@ -447,11 +450,15 @@ test('a foot pedal’s own key, chosen in Settings, turns the engraved pages (P2
   await page.goto('./#/settings');
   await page.getByRole('checkbox', { name: 'Turn pages with a foot pedal' }).check();
   await page.getByRole('combobox', { name: 'Next page' }).selectOption({ label: 'Enter' });
-  await page.goto('./#/practice/catalogue/minuet-in-g-melody');
+  // Greensleeves: several pages at every page-view height, now that the pages are fitted to the
+  // view (P5-09); a shorter piece fits one page on the ipad project.
+  await page.goto('./#/practice/catalogue/greensleeves-melody');
   await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sheet' }).click();
   await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
   const pager = page.locator('.ot-score-pager');
-  await expect(pager).toContainText('Page 1 of');
+  await expect(pager).toContainText(/Page 1 of \d+/);
+  const total = Number((await pager.textContent())?.match(/of (\d+)/)?.[1] ?? 1);
+  expect(total, 'the piece has more than one page here').toBeGreaterThan(1);
   // Nothing has focus that Enter would press.
   await page.locator('body').click({ position: { x: 5, y: 300 } });
   await page.keyboard.press('Enter');
