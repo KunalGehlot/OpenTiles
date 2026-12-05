@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { scorePdf } from '../../../packages/sheet/test/fixtures';
+import type { FixtureBar } from '../../../packages/sheet/test/fixtures';
 
 // Safari checklist (spec §5, PLAN.md P1-27): iPad Split View and Slide Over at ⅓ width, phones,
 // and rotation. Real iPads are still checked by hand before each release.
@@ -209,79 +211,335 @@ test('the piece keeps its name beside the step at ⅓ width (P5-09)', async ({ p
   await expect(page.locator('.stat--step-short')).toHaveText(/^1\/\d+$/);
 });
 
-test('the score and sheet views do not overlap bars or the keyboard on iPad sizes', async ({
-  page,
-}) => {
-  await page.goto('./#/practice/catalogue/hall-of-the-mountain-king');
-  await expect(page.locator('canvas')).toBeVisible();
-  // Simulate the iPad shell's status-bar safe-area inset at the top of the header.
-  await page.addStyleTag({ content: '.session-bar { padding-top: 24px !important; }' });
+// ---- The score and sheet views beside the bars (P5-09) ----
+//
+// The bars never shrink, so on a short or crowded window the score panel and the falling-notes
+// strip share what is left. These tests check that neither gives way completely: every control
+// can still be tapped, the score keeps at least a staff's height, and the keyboard strip stays
+// usable. They run at the reported iPad sizes, in the 521–600 px band where the panel used to
+// collapse, and at ⅓ width, with the iPad app's safe-area insets emulated at the top and bottom.
 
-  const viewports = [
-    { width: 1024, height: 768 },
-    { width: 375, height: 810 },
-    { width: 820, height: 500 },
-  ];
+/** The iPad app's insets: the status bar above the header, the home indicator under the keys. */
+const INSETS = `
+  .session-bar { padding-top: 24px !important; }
+  .practice-canvas-wrap { margin-bottom: 20px !important; }
+`;
 
-  for (const vp of viewports) {
-    await page.setViewportSize(vp);
-    for (const tab of ['Score', 'Sheet'] as const) {
-      await page.getByRole('group', { name: 'View' }).getByRole('button', { name: tab }).click();
-      await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({
-        timeout: 20_000,
-      });
-      await page.waitForTimeout(250);
+const IPAD_SIZES = [
+  { width: 834, height: 1194 }, // iPad Pro 11" portrait
+  { width: 1194, height: 834 }, // iPad Pro 11" landscape
+  { width: 1194, height: 600 }, // landscape with the on-screen keyboard's height taken, Stage Manager
+  { width: 1180, height: 521 }, // just above the old 520 px breakpoint
+  { width: 320, height: 744 }, // ⅓ of an iPad mini in landscape
+  { width: 375, height: 834 }, // ⅓ of an iPad Pro 11" in landscape
+];
 
-      const report = await page.evaluate(() => {
-        const main = document.querySelector('main');
-        const children = [...(main?.children ?? [])]
-          .map((el) => {
-            const r = el.getBoundingClientRect();
-            return { cls: el.className, top: r.top, bottom: r.bottom, height: r.height };
-          })
-          .filter((c) => c.height > 0);
-        const childOverlaps: string[] = [];
-        for (let i = 0; i < children.length - 1; i++) {
-          const cur = children[i];
-          const next = children[i + 1];
-          if (cur && next && cur.bottom > next.top + 1) {
-            childOverlaps.push(`${cur.cls} (${cur.bottom}) > ${next.cls} (${next.top})`);
-          }
-        }
-        const barOverflows: string[] = [];
-        for (const bar of document.querySelectorAll('.bar')) {
-          const br = bar.getBoundingClientRect();
-          if (br.height === 0) continue;
-          for (const ch of bar.querySelectorAll('button, a, .segmented, .tempo, .chip')) {
-            const cr = ch.getBoundingClientRect();
-            if (cr.width === 0 || cr.height === 0) continue;
-            if (cr.bottom > br.bottom + 2 || cr.top < br.top - 2) {
-              barOverflows.push(`${bar.className} vs ${ch.tagName}.${ch.className}`);
-            }
-          }
-        }
-        const panel = document.querySelector('.ot-score-panel')?.getBoundingClientRect();
-        const host = document.querySelector('.ot-score-host')?.getBoundingClientRect();
-        const pager = document.querySelector('.ot-score-pager')?.getBoundingClientRect();
-        const canvas = document.querySelector('.practice-canvas-wrap')?.getBoundingClientRect();
-        return {
-          scrollHeight: document.documentElement.scrollHeight,
-          innerHeight: window.innerHeight,
-          childOverlaps,
-          barOverflows,
-          hostPastPanel: host && panel ? host.bottom > panel.bottom + 2 : false,
-          pagerPastPanel: pager && panel ? pager.bottom > panel.bottom + 2 : false,
-          panelOverlapsCanvas: panel && canvas ? panel.bottom > canvas.top + 1 : false,
-        };
-      });
+/** Stage Manager windows, only for the crowded variant. */
+const CROWDED_SIZES = [...IPAD_SIZES, { width: 375, height: 600 }, { width: 700, height: 450 }];
 
-      const label = `${vp.width}×${vp.height} ${tab}`;
-      expect(report.childOverlaps, label).toEqual([]);
-      expect(report.barOverflows, label).toEqual([]);
-      expect(report.hostPastPanel, label).toBe(false);
-      expect(report.pagerPastPanel, label).toBe(false);
-      expect(report.panelOverlapsCanvas, label).toBe(false);
-      expect(report.scrollHeight, label).toBeLessThanOrEqual(report.innerHeight + 1);
+/**
+ * What is wrong with the practice screen as it is drawn now, as readable lines (empty: nothing).
+ * `scroll` allows the document to scroll (the crowded variant); the controls are then scrolled
+ * into view before they are hit-tested.
+ */
+function layoutProblems(
+  page: Page,
+  opts: { tab: 'Score' | 'Sheet' | 'pdf'; scroll: boolean; largePrint: boolean },
+): Promise<string[]> {
+  return page.evaluate(({ tab, scroll, largePrint }) => {
+    const problems: string[] = [];
+    const round = (n: number) => Math.round(n);
+    const doc = document.documentElement;
+    if (largePrint && !doc.hasAttribute('data-large-print')) problems.push('Large print is off');
+    // Every control of the bars and the pagers is the topmost element at its centre: nothing
+    // covers it and no panel clips it.
+    const controls = document.querySelectorAll<HTMLElement>(
+      '.bar button, .bar select, .bar input, .bar a, .ot-score-pager button, .ot-sheet-pager button, .ot-sheet-adjust button',
+    );
+    for (const el of controls) {
+      if (el.getClientRects().length === 0 || getComputedStyle(el).visibility === 'hidden')
+        continue;
+      // Scroll only what is meant to scroll: the adjust controls and the page (the crowded
+      // variant), never a panel that clips the control.
+      const adjust = el.closest('.ot-sheet-adjust');
+      if (adjust) {
+        const a = adjust.getBoundingClientRect();
+        const e = el.getBoundingClientRect();
+        if (e.top < a.top || e.bottom > a.bottom) adjust.scrollTop += e.top - a.top;
+      }
+      const before = el.getBoundingClientRect();
+      if (before.top < 0 || before.bottom > window.innerHeight)
+        window.scrollBy(0, before.top - (window.innerHeight - before.height) / 2);
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const name = `${el.tagName.toLowerCase()} "${el.getAttribute('aria-label') ?? el.title ?? ''}${el.textContent?.trim().slice(0, 20) ?? ''}"`;
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      const hit = y >= 0 && y < window.innerHeight ? document.elementFromPoint(x, y) : null;
+      if (!hit || !el.contains(hit)) {
+        const by = hit
+          ? `${hit.tagName.toLowerCase()}.${String(hit.className).slice(0, 30)}`
+          : 'off screen';
+        problems.push(`${name} at y=${round(y)} is not tappable (${by})`);
+      }
     }
+    window.scrollTo(0, 0);
+    // Bars hold their content: nothing spills out of a bar over its neighbour.
+    for (const bar of document.querySelectorAll('.bar')) {
+      const b = bar.getBoundingClientRect();
+      if (b.height === 0) continue;
+      for (const ch of bar.querySelectorAll('button, a, select, .segmented, .tempo, .chip')) {
+        const c = ch.getBoundingClientRect();
+        if (c.width === 0 || c.height === 0) continue;
+        if (c.bottom > b.bottom + 2 || c.top < b.top - 2)
+          problems.push(`${ch.tagName.toLowerCase()} spills out of ${String(bar.className)}`);
+      }
+    }
+    // The score keeps a staff's height: what of its host the panel does not clip.
+    const panel = document.querySelector(tab === 'pdf' ? '.ot-sheet-panel' : '.ot-score-panel');
+    const host = document.querySelector(tab === 'pdf' ? '.ot-sheet-host' : '.ot-score-host');
+    if (!panel || !host) {
+      problems.push(`no ${tab} panel`);
+    } else {
+      const p = panel.getBoundingClientRect();
+      const h = host.getBoundingClientRect();
+      const visible = round(Math.min(h.bottom, p.bottom) - Math.max(h.top, p.top));
+      if (tab === 'Score') {
+        const svg = host.querySelector('svg')?.getBoundingClientRect().height ?? 0;
+        const need = round(Math.min(110, svg));
+        if (visible < need) problems.push(`score host shows ${visible} px < ${need} px`);
+      } else if (tab === 'Sheet') {
+        if (visible < 100) problems.push(`page host shows ${visible} px < 100 px`);
+      } else {
+        if (visible < 60) problems.push(`sheet host shows ${visible} px < 60 px`);
+        const adjust = document.querySelector('.ot-sheet-adjust');
+        if (adjust) {
+          const a = adjust.getBoundingClientRect();
+          if (getComputedStyle(adjust).overflowY !== 'auto')
+            problems.push('adjust does not scroll');
+          if (a.top < p.top - 1 || a.bottom > p.bottom + 1)
+            problems.push(
+              `adjust ${round(a.top)}–${round(a.bottom)} outside the panel ${round(p.top)}–${round(p.bottom)}`,
+            );
+        }
+      }
+    }
+    // The falling-notes strip keeps the keyboard usable.
+    const wrap = document.querySelector('.practice-canvas-wrap')?.getBoundingClientRect();
+    const minCanvas = tab === 'pdf' ? 100 : 150;
+    if (!wrap || wrap.height < minCanvas)
+      problems.push(`canvas ${round(wrap?.height ?? 0)} px < ${minCanvas} px`);
+    // No sideways scroll ever; no vertical scroll unless allowed, and then only down to the keys.
+    if (doc.scrollWidth > window.innerWidth + 1)
+      problems.push(`scrolls sideways: ${doc.scrollWidth} > ${window.innerWidth}`);
+    if (!scroll && doc.scrollHeight > window.innerHeight + 1)
+      problems.push(`page scrolls: ${doc.scrollHeight} > ${window.innerHeight}`);
+    if (scroll && wrap && doc.scrollHeight > wrap.bottom + window.scrollY + 21)
+      problems.push(`page scrolls past the keyboard: ${doc.scrollHeight} > ${round(wrap.bottom)}`);
+    return problems;
+  }, opts);
+}
+
+/** Opens Options and checks five points inside its panel are the panel's own. */
+async function popoverProblems(page: Page): Promise<string[]> {
+  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  const panel = page.locator('.popover__panel');
+  await expect(panel).toBeVisible();
+  const problems = await panel.evaluate((p) => {
+    const r = p.getBoundingClientRect();
+    const misses: string[] = [];
+    for (const [fx, fy] of [
+      [0.5, 0.5],
+      [0.2, 0.2],
+      [0.8, 0.2],
+      [0.2, 0.8],
+      [0.8, 0.8],
+    ] as const) {
+      const x = r.left + r.width * fx;
+      const y = r.top + r.height * fy;
+      const hit = document.elementFromPoint(x, y);
+      if (!hit || !p.contains(hit))
+        misses.push(
+          `Options at ${fx},${fy} hits ${hit ? `${hit.tagName}.${String(hit.className).slice(0, 30)}` : 'nothing'}`,
+        );
+    }
+    return misses;
+  });
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  return problems;
+}
+
+/** Shows a view tab and waits until its score is drawn. */
+async function showTab(page: Page, tab: 'Score' | 'Sheet'): Promise<void> {
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: tab }).click();
+  const panel = page.locator(tab === 'Score' ? '.ot-score-panel.scroll' : '.ot-score-panel.page');
+  await expect(panel.locator('[data-testid="score-strip"] > svg')).toBeAttached({
+    timeout: 20_000,
+  });
+  if (tab === 'Sheet') await expect(panel.locator('.ot-score-pager')).toBeAttached();
+}
+
+for (const variant of ['plain', 'crowded'] as const) {
+  const crowded = variant === 'crowded';
+  for (const size of crowded ? CROWDED_SIZES : IPAD_SIZES) {
+    const label = `${size.width}×${size.height}`;
+    test(`the score and sheet views keep their room at ${label}, ${variant} (P5-09)`, async ({
+      page,
+    }) => {
+      test.setTimeout(90_000);
+      if (crowded) {
+        // Large print, the 25-key keyboard (which adds its note line) and the loop bar open.
+        await page.goto('./#/settings');
+        await page.getByLabel(/Large print/).check();
+      }
+      await page.goto('./#/practice/catalogue/hall-of-the-mountain-king');
+      await expect(page.locator('canvas')).toBeVisible();
+      if (crowded) {
+        await page.getByRole('button', { name: 'Options', exact: true }).click();
+        await page.getByRole('combobox', { name: 'Keyboard size' }).selectOption('25');
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: 'Loop', exact: true }).click();
+        await expect(page.locator('.practice-note')).toBeVisible();
+        await expect(page.locator('.section-bar')).toBeVisible();
+      }
+      await page.addStyleTag({ content: INSETS });
+      await page.setViewportSize(size);
+      const softly = expect.configure({ soft: true });
+      for (const tab of ['Score', 'Sheet'] as const) {
+        await showTab(page, tab);
+        // The page view lays its pages out again after a resize; wait for that to settle.
+        await softly
+          .poll(() => layoutProblems(page, { tab, scroll: crowded, largePrint: crowded }), {
+            message: `${label} ${variant} ${tab}`,
+            timeout: 5_000,
+          })
+          .toEqual([]);
+        softly(await popoverProblems(page), `${label} ${variant} ${tab} Options`).toEqual([]);
+      }
+    });
   }
-});
+}
+
+// ---- The learner's own PDF with "Adjust bars" open (P5-09) ----
+
+// A made-up two-system page and a song with the same eight bars (CC0), as in sheet.spec.ts.
+const PDF_HEADS = [3, 5, 6, 4, 7, 2, 5, 6];
+
+function pdfPiece() {
+  const bars: FixtureBar[] = PDF_HEADS.map((heads) => ({ width: 120, heads }));
+  const pdf = scorePdf([{ systems: [{ bars: bars.slice(0, 4) }, { bars: bars.slice(4) }] }]);
+  const notes = PDF_HEADS.flatMap((heads, bar) =>
+    Array.from({ length: heads }, (_, k) => ({
+      pitch: 60 + ((bar * 3 + k * 2) % 12),
+      startBeat: bar * 4 + (k * 4) / heads,
+      durationBeats: 0.5,
+      hand: 'right',
+      staff: 1,
+      voice: 1,
+      part: 0,
+      measureIndex: bar,
+      sourceRefs: [],
+    })),
+  );
+  const song = {
+    title: 'Layout test',
+    format: 'midi',
+    notes: notes.map((n, i) => ({ id: `n${i}`, ...n })),
+    measures: PDF_HEADS.map((_, index) => ({
+      index,
+      number: String(index + 1),
+      sourceIndex: index,
+      startBeat: index * 4,
+      lengthBeats: 4,
+    })),
+    tempos: [{ beat: 0, bpm: 120 }],
+    timeSignatures: [{ beat: 0, numerator: 4, denominator: 4 }],
+    keySignatures: [{ beat: 0, fifths: 0 }],
+    parts: [{ name: 'Piano' }],
+    lengthBeats: PDF_HEADS.length * 4,
+    warnings: [],
+  };
+  return { song, pdf };
+}
+
+/** Puts a piece with a PDF straight into the library (the same rows as sheet.spec.ts). */
+async function addPdfPiece(page: Page): Promise<number> {
+  const { song, pdf } = pdfPiece();
+  await page.goto('./');
+  await expect(page.getByRole('heading', { name: 'Free piano practice' })).toBeVisible();
+  return page.evaluate(
+    async ({ song, pdf }) => {
+      const open = () =>
+        new Promise<IDBDatabase | null>((resolve, reject) => {
+          const request = indexedDB.open('opentiles');
+          request.onupgradeneeded = () => request.transaction?.abort();
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () =>
+            request.error?.name === 'AbortError' ? resolve(null) : reject(request.error);
+        });
+      let db = await open();
+      for (let i = 0; i < 50 && !db?.objectStoreNames.contains('files'); i++) {
+        db?.close();
+        await new Promise((r) => setTimeout(r, 100));
+        db = await open();
+      }
+      if (!db) throw new Error('The app did not create its database');
+      const tx = db.transaction(['library', 'files'], 'readwrite');
+      const id = await new Promise<number>((resolve, reject) => {
+        const request = tx.objectStore('library').add({
+          title: 'Layout test',
+          fileName: 'Layout test.mid',
+          format: 'midi',
+          song,
+          settings: { transpose: 0, swapHands: false },
+          tags: [],
+          addedAt: Date.now(),
+          size: 0,
+          sheet: { fileName: 'Layout test.pdf', addedAt: 1, size: pdf.length },
+        });
+        request.onsuccess = () => resolve(request.result as number);
+        request.onerror = () => reject(request.error);
+      });
+      tx.objectStore('files').put({
+        id,
+        bytes: new Uint8Array(0),
+        sheetBytes: new Uint8Array(pdf),
+      });
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+      return id;
+    },
+    { song, pdf: Array.from(pdf) },
+  );
+}
+
+for (const size of [
+  { width: 820, height: 500 },
+  { width: 1180, height: 521 },
+]) {
+  const label = `${size.width}×${size.height}`;
+  test(`"Adjust bars" keeps the learner's pages in view at ${label} (P5-09)`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const id = await addPdfPiece(page);
+    await page.goto(`./#/practice/library/${id}`);
+    await expect(page.getByRole('timer')).toHaveCount(0, { timeout: 10_000 });
+    await page.addStyleTag({ content: INSETS });
+    await page.setViewportSize(size);
+    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sheet' }).click();
+    const panel = page.getByRole('region', { name: 'Your sheet music' });
+    await expect(panel).toHaveAttribute('data-map', 'ready', { timeout: 30_000 });
+    await page.getByRole('button', { name: 'Adjust bars' }).click();
+    await expect(panel.getByRole('group', { name: 'Adjust bars' })).toBeVisible();
+    // The pages keep enough height to tap a bar; the adjust controls scroll instead.
+    await expect
+      .poll(() => layoutProblems(page, { tab: 'pdf', scroll: false, largePrint: false }), {
+        message: label,
+        timeout: 5_000,
+      })
+      .toEqual([]);
+  });
+}

@@ -11,7 +11,8 @@
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  min-height: 0;
+  /* Room for the pager and some of the pages however short the window (see score.css, P5-09). */
+  min-height: min(160px, 26vh);
   /* Nothing of it may draw over the falling notes below when the screen is short. */
   overflow: hidden;
   margin: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
@@ -21,10 +22,10 @@
 }
 
 /* With the sheet on screen the falling notes shrink to a strip above the keyboard, tall enough
-   for the after-run summary. */
+   for the after-run summary where the window allows (the same fluid floor as score.css). */
 .ot-sheet-panel ~ .practice-canvas-wrap {
-  flex: 0 0 clamp(230px, 32vh, 320px);
-  min-height: 230px;
+  flex: 0 1 clamp(150px, 32vh, 320px);
+  min-height: clamp(150px, 30vh, 230px);
 }
 
 /* While adjusting, the falling notes give up some height to the controls. */
@@ -41,7 +42,8 @@
 .ot-sheet-host {
   position: relative;
   flex: 1;
-  min-height: 0;
+  /* Enough of the pages to tap a bar while adjusting: the adjust controls scroll first. */
+  min-height: min(96px, 14vh);
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -262,12 +264,5 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-}
-
-@media (max-height: 520px) {
-  .ot-sheet-panel ~ .practice-canvas-wrap {
-    flex-basis: clamp(150px, 32vh, 230px);
-    min-height: 150px;
   }
 }
