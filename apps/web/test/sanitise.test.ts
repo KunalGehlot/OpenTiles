@@ -198,6 +198,22 @@ describe('sanitiseSvg', () => {
     for (const [dirty, clean] of cases) expect(sanitiseSvg(dirty), dirty).toBe(clean);
   });
 
+  it('removes a fetching attribute whose value holds a > (Verovio does not escape it)', () => {
+    const out = sanitiseSvg(
+      '<svg><g fill="url(http://evil.example/?a>b#p)" color=\'url(//evil.example/x>y)\'><path d="M0 0"/></g></svg>',
+    );
+    expect(out).not.toMatch(/evil\.example/);
+    expect(out).toContain('<path d="M0 0"/>');
+  });
+
+  it('removes image() and image-set() whatever address comes first', () => {
+    const out = sanitiseSvg(
+      "<svg><g style=\"background: image-set('data:x' 1x, 'http://evil.example/a.png' 2x)\"/>" +
+        '<g style="background: image(\'#a\', url(http://evil.example/b.png))"/></svg>',
+    );
+    expect(out).not.toMatch(/evil\.example/);
+  });
+
   it('keeps text from the user’s file that only looks like CSS or an attribute, and every tag', () => {
     // Verovio escapes text with these five references and writes quotes in text as they are.
     const text = [
