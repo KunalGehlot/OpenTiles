@@ -34,6 +34,8 @@ export interface MidiFile {
   keySignatures: { tick: number; fifths: number; minor: boolean }[];
   /** Sustain (64), sostenuto (66) and soft (67) pedal changes. */
   pedals: { tick: number; channel: number; controller: number; value: number }[];
+  /** Malformed input that was tolerated (a track cut short), for the importer to report. */
+  warnings?: string[];
 }
 
 class Reader {
@@ -111,7 +113,13 @@ export function parseMidiFile(bytes: Uint8Array): MidiFile {
       tick += tr.varlen();
       let b = tr.u8();
       if (b < 0x80) {
-        if (status === 0) throw new ImportError('This MIDI file is malformed (running status).');
+        if (status === 0) {
+          // Data with no status to continue: the first event of a track, or right after a meta or
+          // sysex event, which cancel running status (SMF spec). The bytes cannot be told apart
+          // from the next delta time, so the rest of this track is dropped, not guessed at.
+          (file.warnings ??= []).push('This MIDI file is malformed (running status).');
+          break;
+        }
         tr.pos -= 1;
         b = status;
       } else if (b < 0xf0) {
@@ -135,10 +143,12 @@ export function parseMidiFile(bytes: Uint8Array): MidiFile {
           const sf = data[0] ?? 0;
           file.keySignatures.push({ tick, fifths: sf > 127 ? sf - 256 : sf, minor: data[1] === 1 });
         } else if (type === 0x2f) break;
+        status = 0;
         continue;
       }
       if (b === 0xf0 || b === 0xf7) {
         tr.bytes(tr.varlen());
+        status = 0;
         continue;
       }
       const ch = b & 0x0f;
@@ -221,7 +231,7 @@ const isPianoProgram = (p: number) => p >= 0 && p <= 7;
 
 export function midiToSong(bytes: Uint8Array, options: MidiImportOptions = {}): Song {
   const file = parseMidiFile(bytes);
-  const warnings: string[] = [];
+  const warnings: string[] = [...(file.warnings ?? [])];
   let raw = file.notes;
   if (!options.keepAllInstruments) {
     const kept = raw.filter((n) => n.channel !== 9 && isPianoProgram(n.program));
