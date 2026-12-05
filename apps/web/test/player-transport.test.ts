@@ -1,6 +1,6 @@
 // The Player's queue and transport (P6-05) with a fake clock, a hand-driven ticker and an
 // instrument that writes down what it is asked to play. Songs are generated here (CC0).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { playbackLength } from '@opentiles/practice';
 import type { Song, SongNote } from '@opentiles/song-model';
 import type { Instrument } from '../src/audio/instrument';
@@ -200,7 +200,7 @@ describe('the Player’s transport (P6-05)', () => {
     expect(Math.max(...h.played.map((p) => p.when - p.at))).toBeLessThanOrEqual(0.12 + 1e-9);
     h.transport.pause();
     expect(h.transport.positionNow()).toBeCloseTo(1.24, 2);
-    expect(h.silenced()).toBeGreaterThan(0);
+    expect(h.silenced()).toBe(1);
     expect(h.ticking()).toBe(false);
     expect(h.awake.at(-1)).toBe(false);
     h.played.length = 0;
@@ -328,7 +328,11 @@ describe('the Player’s transport (P6-05)', () => {
     const h = harness([piece(16)], { hidden: true });
     await h.transport.playQueue([key(0)]);
     await h.run(0.05);
-    expect(h.played.length).toBe(Math.floor((HIDDEN_LOOK_AHEAD + 0.05 - 0.06) / 0.5) + 1);
+    // A hidden page hands over at least a second of notes at a time, so a timer the browser slows
+    // down does not leave gaps. 0.01 s before the first note, the look-ahead reaches the notes at
+    // 0, 0.5 and 1 s but not the one at 1.5 s.
+    expect(HIDDEN_LOOK_AHEAD).toBeGreaterThanOrEqual(1);
+    expect(h.played.map((p) => p.pitch)).toEqual([60, 61, 62]);
   });
 
   it('keeps to a MIDI output’s shorter look-ahead', async () => {
@@ -423,10 +427,15 @@ describe('keys in step with the sound (P6-07, brief §5.4)', () => {
       baseLatency: 0.01,
       outputLatency: 0.03,
     } as unknown as BaseAudioContext;
-    const at = performance.now() / 1000 + 1;
-    onPageClock(inner, ctx).play(60, at, 0.5);
+    // The page clock is fixed at 5 s, so the sum below is exact whatever the machine is doing.
+    const now = vi.spyOn(performance, 'now').mockReturnValue(5000);
+    try {
+      onPageClock(inner, ctx).play(60, 6, 0.5);
+    } finally {
+      now.mockRestore();
+    }
     // Heard 1 s from now: started 40 ms before the audio clock reaches 11 s.
-    expect(calls[0]).toBeCloseTo(10.96, 2);
+    expect(calls[0]).toBeCloseTo(10.96, 9);
   });
 });
 

@@ -196,14 +196,117 @@ const MARK_PAIRS: [fg: string, bg: string][] = [
   ['--room-ivory', '--roll-paper'],
 ];
 
+/**
+ * Names that every set shares and no theme overrides: type, spacing, shape, motion and layout.
+ * Written out here, not derived from the stylesheet, so a new `:root` token has to be put in one
+ * list or the other on purpose.
+ */
+const SHARED_EVERYWHERE = [
+  '--font-sans',
+  '--font-serif',
+  '--font-mono',
+  '--text-xs',
+  '--text-sm',
+  '--text-md',
+  '--text-lg',
+  '--text-xl',
+  '--text-2xl',
+  '--text-3xl',
+  '--leading',
+  '--leading-tight',
+  '--space-1',
+  '--space-2',
+  '--space-3',
+  '--space-4',
+  '--space-5',
+  '--space-6',
+  '--space-7',
+  '--radius-sm',
+  '--radius',
+  '--radius-lg',
+  '--ease',
+  '--dur-1',
+  '--dur-2',
+  '--dur-3',
+  '--page-width',
+  '--measure',
+  '--edge-start',
+  '--edge-end',
+  '--tap',
+  '--tap-sm',
+];
+
+/** Colours the dark sets leave as they are: the music room is dark in every theme. */
+const SAME_IN_DARK = [
+  '--roll-paper',
+  '--roll-edge',
+  '--roll-hole',
+  '--roll-lit',
+  '--roll-ink',
+  '--brass',
+  '--brass-hover',
+  '--brass-wide',
+  '--brass-hover-wide',
+  '--key-lit',
+  '--room-ivory',
+  '--room-ebony',
+  '--room-text',
+  '--room-muted',
+  '--room-line',
+  '--room-hover',
+  '--room-on-gold',
+  '--switch-thumb',
+];
+
+/** Kept as they are in high contrast: the shadows and the Player's generated covers. */
+const SAME_IN_HC = [
+  '--shadow-1',
+  '--shadow-2',
+  '--shadow-3',
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `--cover-${n}`),
+  '--on-cover',
+];
+
+const rootNames = Object.keys(light);
+const without = (names: string[], ...drop: string[][]) =>
+  names.filter((n) => !drop.some((d) => d.includes(n)));
+const missingFrom = (required: string[], block: Tokens) => required.filter((n) => !(n in block));
+
 describe('design tokens', () => {
-  it('defines the same names in every set, with plain colours the canvas can read', () => {
-    const colourNames = Object.keys(light).filter((n) => /^--(?!font|text-|leading)/.test(n));
-    for (const [label, set] of SETS) {
-      for (const name of colourNames) {
-        expect(set[name], `${label}: ${name}`).toBeDefined();
-      }
+  it('has every name the lists below treat as shared in :root', () => {
+    for (const name of [...SHARED_EVERYWHERE, ...SAME_IN_DARK, ...SAME_IN_HC]) {
+      expect(rootNames, name).toContain(name);
     }
+  });
+
+  it('has the dark sets, as written in the stylesheet, override every colour that is not shared', () => {
+    const required = without(rootNames, SHARED_EVERYWHERE, SAME_IN_DARK);
+    expect(missingFrom(required, find(SYSTEM_DARK, DARK))).toEqual([]);
+    expect(missingFrom(required, find(CHOSEN_DARK, null))).toEqual([]);
+  });
+
+  it('has high contrast, as written in the stylesheet, override every colour that is not shared', () => {
+    const required = without(rootNames, SHARED_EVERYWHERE, SAME_IN_HC);
+    expect(missingFrom(required, find(HC, null))).toEqual([]);
+  });
+
+  it('defines no name in a theme block that :root lacks', () => {
+    const themeBlocks: [string, Tokens][] = [
+      ['dark', find(SYSTEM_DARK, DARK)],
+      ['dark chosen', find(CHOSEN_DARK, null)],
+      ['high contrast', find(HC, null)],
+      ['high contrast dark', find(HC_SYSTEM_DARK, DARK)],
+      ['high contrast dark chosen', find(HC_CHOSEN_DARK, null)],
+    ];
+    for (const [label, tokens] of themeBlocks) {
+      expect(
+        Object.keys(tokens).filter((n) => !rootNames.includes(n)),
+        label,
+      ).toEqual([]);
+    }
+  });
+
+  it('reads the colours the canvas needs as plain colours in every set', () => {
     for (const name of [
       '--bg',
       '--surface',
