@@ -237,7 +237,10 @@ export function parseMusicXml(xml: string, options: MusicXmlOptions = {}): Song 
           }
           case 'note': {
             const index = noteIndex++;
-            if (child(el, 'grace') || child(el, 'cue')) break;
+            // Grace notes take no time (MusicXML gives them no <duration>; one written anyway is
+            // ignored). Cue notes are silent but do carry a <duration> and occupy their voice, so
+            // they move the position on like a rest and are never asked for.
+            if (child(el, 'grace')) break;
             const dur = (num(child(el, 'duration')) ?? 0) / divisions;
             const isChord = child(el, 'chord') !== undefined;
             const onset = isChord ? lastOnset : pos;
@@ -247,7 +250,7 @@ export function parseMusicXml(xml: string, options: MusicXmlOptions = {}): Song 
             }
             maxPos = Math.max(maxPos, pos, onset + dur);
             const pitchEl = child(el, 'pitch');
-            if (!pitchEl || dur <= 0) break;
+            if (!pitchEl || dur <= 0 || child(el, 'cue')) break;
             const midi = stepToMidi(
               text(child(pitchEl, 'step')) ?? '',
               num(child(pitchEl, 'alter')) ?? 0,
