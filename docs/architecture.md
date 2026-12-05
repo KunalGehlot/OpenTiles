@@ -224,6 +224,15 @@ becomes the position through `PracticeSession.seek`, so the score, cursor and fa
 a playing run pauses and Play starts from there (P4-18). A second after a run the whole display returns
 to its start (ADR 0012). The falling notes are drawn from a steady clock
 that follows the audio clock without its buffer-sized steps (`steadyClock`, ADR 0012).
+The practice clock (`now()` in `audio/context.ts`) is the audio clock once sound has run. While iPadOS
+interrupts the sound (Siri, a call, the screen lock) or a route change stalls it, that clock stands still, and
+so does a run: it goes on in step with its sound once the clock moves again, nothing is scheduled ahead of a
+clock that is not moving, and no notes are marked missed in the silence. What the keyboard shows for a played
+key must not wait for the sound, so while the clock stands still for more than a moment the session ages the
+flashes, blooms, key dips, early/late labels and fading hold bars on the page's clock instead
+(`PracticeSession.frame`), and counts that time in a hold's length (P5-09). Keys whose release can never
+arrive are let go: on a hidden page or `pagehide` (fingers, computer keys and MIDI keys alike), on window blur
+(computer keys), when a MIDI keyboard is swapped or disappears, and when a pointer loses its capture.
 
 ## Design system
 
@@ -384,7 +393,9 @@ real devices in the device lab before a release.
   key anywhere on it. One narrow exception (P6-19): a MIDI keyboard that connects by itself starts
   sound when the page has been used before (`navigator.userActivation.hasBeenActive`), and only
   where Web MIDI exists, so never in Safari or the iPad app. A keyboard's own sound (MIDI out)
-  needs no `AudioContext` at all. Left: a visible "Tap to start" state while audio is still locked.
+  needs no `AudioContext` at all. After an iPadOS interruption `audioStarted()` is false until the
+  context runs again, so the next tap or key resumes it; becoming visible again resumes nothing.
+  Left: a visible "Tap to start" state while audio is still locked.
 - [x] Request the microphone with `echoCancellation: false`, `noiseSuppression: false`,
       `autoGainControl: false` (`packages/engine/js/mic-detector.ts`).
 - [x] Feature-detect Web MIDI; never show a broken MIDI option on WebKit (`midiSupported()`; the

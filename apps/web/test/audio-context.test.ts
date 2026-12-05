@@ -1,54 +1,85 @@
-import { describe, expect, it } from 'vitest';
-import { AudioClock } from '../src/audio/context';
+// The practice clock (`now()`) and whether sound is running (`audioStarted()`), over a fake
+// AudioContext whose state and currentTime the test sets, and a fake page clock.
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-describe('AudioClock', () => {
-  it('uses the page clock before the audio context has ever run', () => {
-    let perf = 10;
-    const clock = new AudioClock(() => perf);
-    expect(clock.now(null)).toBe(10);
-    perf = 10.5;
-    expect(clock.now({ state: 'suspended', currentTime: 0 })).toBe(10.5);
+class FakeContext {
+  static last: FakeContext | null = null;
+  state = 'suspended';
+  currentTime = 0;
+  constructor() {
+    FakeContext.last = this;
+  }
+  resume(): Promise<void> {
+    this.state = 'running';
+    return Promise.resolve();
+  }
+}
+
+let perfMs = 10_000;
+
+beforeAll(() => {
+  vi.stubGlobal('window', {
+    AudioContext: FakeContext,
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+  });
+  vi.spyOn(performance, 'now').mockImplementation(() => perfMs);
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function audio() {
+  vi.resetModules();
+  return import('../src/audio/context');
+}
+
+describe('the practice clock', () => {
+  it('runs on the page clock until sound has started', async () => {
+    const a = await audio();
+    expect(a.now()).toBe(10);
+    perfMs = 10_500;
+    expect(a.now()).toBe(10.5);
+    expect(a.audioStarted()).toBe(false);
   });
 
-  it('uses AudioContext.currentTime while audio is actively running', () => {
-    let perf = 10;
-    const clock = new AudioClock(() => perf);
-    expect(clock.now({ state: 'running', currentTime: 0.25 })).toBe(0.25);
-    perf = 10.02;
-    expect(clock.now({ state: 'running', currentTime: 0.27 })).toBe(0.27);
+  it('is the audio clock once sound runs', async () => {
+    const a = await audio();
+    await a.unlockAudio();
+    const ctx = FakeContext.last as FakeContext;
+    ctx.currentTime = 0.25;
+    expect(a.now()).toBe(0.25);
+    expect(a.audioStarted()).toBe(true);
   });
 
-  it('continues smoothly on the page clock when iOS interrupts or suspends the context', () => {
-    let perf = 10;
-    const clock = new AudioClock(() => perf);
-    expect(clock.now({ state: 'running', currentTime: 1.5 })).toBe(1.5);
-    // iOS interrupts the AudioContext and freezes currentTime.
-    perf = 10.1;
-    expect(clock.now({ state: 'interrupted', currentTime: 1.5 })).toBeCloseTo(1.5, 6);
-    perf = 10.5;
-    expect(clock.now({ state: 'suspended', currentTime: 1.5 })).toBeCloseTo(1.9, 6);
-    // Audio resumes and currentTime ticks again.
-    perf = 10.6;
-    expect(clock.now({ state: 'running', currentTime: 1.52 })).toBeCloseTo(1.52, 6);
+  it('stands still while iPadOS interrupts the sound and goes on from there, never back', async () => {
+    const a = await audio();
+    await a.unlockAudio();
+    const ctx = FakeContext.last as FakeContext;
+    ctx.currentTime = 1.5;
+    expect(a.now()).toBe(1.5);
+    ctx.state = 'interrupted';
+    perfMs += 3000;
+    expect(a.now()).toBe(1.5);
+    // A tap must resume it: audioStarted() says it is not running.
+    expect(a.audioStarted()).toBe(false);
+    ctx.state = 'running';
+    expect(a.now()).toBe(1.5);
+    ctx.currentTime = 1.52;
+    expect(a.now()).toBe(1.52);
+    expect(a.audioStarted()).toBe(true);
   });
 
-  it('falls back smoothly when currentTime stalls while state stays running', () => {
-    let perf = 20;
-    const clock = new AudioClock(() => perf, 0.25);
-    expect(clock.now({ state: 'running', currentTime: 3.0 })).toBe(3.0);
-    // Within stall window: normal audio buffer cadence still returns currentTime.
-    perf = 20.1;
-    expect(clock.now({ state: 'running', currentTime: 3.0 })).toBe(3.0);
-    // Beyond 0.25s with unchanged currentTime: fall back smoothly until currentTime moves.
-    perf = 20.3;
-    expect(clock.now({ state: 'running', currentTime: 3.0 })).toBeCloseTo(3.0, 6);
-    perf = 20.8;
-    expect(clock.now({ state: 'running', currentTime: 3.0 })).toBeCloseTo(3.5, 6);
-    // Even if another frame passes at 3.0s while in fallback, it keeps advancing smoothly.
-    perf = 21.0;
-    expect(clock.now({ state: 'running', currentTime: 3.0 })).toBeCloseTo(3.7, 6);
-    // Once currentTime ticks again, return to the audio clock.
-    perf = 21.05;
-    expect(clock.now({ state: 'running', currentTime: 3.02 })).toBeCloseTo(3.02, 6);
+  it('stays on the audio clock while a dropout stalls it with the state still running', async () => {
+    const a = await audio();
+    await a.unlockAudio();
+    const ctx = FakeContext.last as FakeContext;
+    ctx.currentTime = 3;
+    expect(a.now()).toBe(3);
+    perfMs += 800;
+    expect(a.now()).toBe(3);
+    ctx.currentTime = 3.02;
+    expect(a.now()).toBe(3.02);
   });
 });

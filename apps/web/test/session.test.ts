@@ -587,15 +587,15 @@ describe('the clock switching to the audio clock', () => {
     expect(session.renderings()?.asPlayed.map((n) => n.pitch)).toEqual([61, 60, 62, 64, 65]);
   });
 
-  it('shifts active flashes on a short backward clock switch so glows expire promptly', () => {
-    const { session, clock, run, press } = setup(scale(1));
-    clock.t = 1.0;
-    press(60);
-    expect(session.flashes).toHaveLength(1);
-    // Short backward step (> 0.05s, e.g. recovering from a brief audio stall).
-    clock.t = 0.75;
-    run(0.4);
-    expect(session.flashes).toEqual([]);
+  it('rides through a small step back of the clock without stopping a run', () => {
+    // Anything under half a second is the audio clock's own unevenness, not the switch to it.
+    const { session, clock, run } = setup();
+    session.setMode('play-along');
+    session.start();
+    run(2);
+    clock.t -= 0.3;
+    run(0.5);
+    expect(session.status().playing).toBe(true);
   });
 });
 
@@ -617,6 +617,24 @@ describe('stuck key guards', () => {
     expect(session.keys.has(60)).toBe(true);
     session.rebuild();
     expect(session.keys.size).toBe(0);
+  });
+});
+
+describe('releasing every key (page hidden, keyboard gone)', () => {
+  it('lets go of held keys and ends their holds when a note-off is lost', () => {
+    const { session, run, press } = setup(scale(1));
+    press(60, 'midi'); // the expected note: lit and held
+    press(63, 'native-midi'); // a wrong one
+    run(0.2);
+    session.releaseAll();
+    expect(session.keys.size).toBe(0);
+    expect(session.holds.get(60)?.end).toBeDefined();
+    run(1);
+    expect(session.flashes).toEqual([]);
+    expect(session.holds.size).toBe(0);
+    // A note-off arriving late changes nothing.
+    session.release(60);
+    expect(session.holdStats).toEqual({ good: 0, short: 1, long: 0 });
   });
 });
 

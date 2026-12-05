@@ -20,6 +20,11 @@ export class LoopDrag {
     return this.active !== null;
   }
 
+  /** True if `pointerId` is the pointer doing the drag. */
+  owns(pointerId: number): boolean {
+    return this.active?.pointerId === pointerId;
+  }
+
   /** Starts a drag at canvas height `y` if it is above the keyboard. Returns true if it did. */
   down(pointerId: number, y: number): boolean {
     const r = this.renderer();
