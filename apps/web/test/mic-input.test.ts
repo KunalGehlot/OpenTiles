@@ -151,6 +151,30 @@ describe('MicInput (spec §5)', () => {
     expect(heard.map((e) => e.pitch)).toEqual([67]);
   });
 
+  it('listens for the current notes again after a restart, not the ones from before the first start', async () => {
+    const { MicInput } = await import('../src/input/mic-input');
+    const input = new MicInput();
+    input.onNote = (e) => heard.push(e);
+    input.setExpected([67]);
+    await input.start();
+    input.setExpected([69]);
+    input.stop();
+    await input.start();
+    // The new detector counts its own generations; the step is still the one with 69.
+    expect(expectedSets()).toEqual([{ type: 'expected', pitches: [69] }]);
+    node().decide([{ pitch: 69, generation: 1 }]);
+    expect(heard.map((e) => e.pitch)).toEqual([69]);
+
+    // Set after start only, the notes are still sent to the next detector.
+    const other = new MicInput();
+    await other.start();
+    other.setExpected([60]);
+    other.setExpected([62]);
+    other.stop();
+    await other.start();
+    expect(expectedSets()).toEqual([{ type: 'expected', pitches: [62] }]);
+  });
+
   it('does not open the microphone when sound cannot start', async () => {
     audio.state = 'suspended';
     await expect(started()).rejects.toThrow('Sound could not be started');
