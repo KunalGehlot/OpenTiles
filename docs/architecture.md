@@ -196,8 +196,15 @@ synthetic_accuracy -- --nocapture`), single notes and 2–3 note chords between 
 | Wait mode, heavy sustain pedal, 48 kHz | 87.8 %                 | 2.5 %                |
 | Play-along mode, no pedal, 44.1 kHz    | 92.0 %                 | 0.2 %                |
 
-Median decision latency is about 40 ms after the true onset (66 ms for notes below C3). These
-numbers come from a synthesiser, not a piano in a room; the G0 gate is judged on real recordings.
+Median decision latency is about 40 ms after the true onset (66 ms for notes below C3), p90 about
+72 ms. When a wrong note is played instead of the expected one, wait mode reports it as wrong 94.7 %
+of the time without pedal and 80.4 % with heavy pedal; a chord played as expected draws a wrong
+report 0.8 % (no pedal) and 3.3 % (pedal) of the time. Dense chords are the weak spot: a four-note
+chord played as expected draws a wrong report (mostly an octave or a whole tone from an expected
+note) 28.8 % of the time in wait mode and 42.5 % in play-along, so with the microphone a chord drill
+may count a wrong note that was not played (P7-10). The `evaluate` CLI prints these rates too
+("Wrong notes reported", "False wrong reports"). These numbers come from a synthesiser, not a piano
+in a room; the G0 gate is judged on real recordings.
 
 ## Score views
 
