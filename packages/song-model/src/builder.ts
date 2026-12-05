@@ -249,9 +249,14 @@ export function assembleSong(input: SongDraft): Song {
         lastKey = key;
       }
     }
-    for (const t of raw.tempos) {
+    // Marks come in document order: every part may repeat them, and a voice written after a
+    // backup may carry an earlier one. Song.tempos stays sorted with one entry per place (trim
+    // and the import review read it in order); at one place the last mark read wins.
+    for (const t of [...raw.tempos].sort((a, b) => a.posBeats - b.posBeats)) {
+      const at = beat + t.posBeats;
       const prev = tempos[tempos.length - 1];
-      if (!prev || prev.bpm !== t.bpm) tempos.push({ beat: beat + t.posBeats, bpm: t.bpm });
+      if (prev && Math.abs(prev.beat - at) < 1e-9) prev.bpm = t.bpm;
+      else if (!prev || prev.bpm !== t.bpm) tempos.push({ beat: at, bpm: t.bpm });
     }
     // A repeated measure repeats its pedalling too.
     for (const p of raw.pedals ?? []) {

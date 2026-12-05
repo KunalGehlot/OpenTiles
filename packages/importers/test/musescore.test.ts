@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
-import { ImportError } from '@opentiles/song-model';
+import { ImportError, TempoMap } from '@opentiles/song-model';
 import { describe, expect, it } from 'vitest';
 import { parseMscx, readMuseScore, unzipMscz } from '../src/musescore';
 import {
@@ -449,5 +449,106 @@ describe('.mscz files', () => {
   it('explains broken files', () => {
     expect(() => unzipMscz(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]))).toThrow(ImportError);
     expect(() => unzipMscz(zipSync({ 'a.txt': strToU8('x') }))).toThrow(/No score/);
+  });
+});
+
+describe('parseMscx tempo changes and keys', () => {
+  it('places a tempo mark where it stands in the bar, after bar 1', () => {
+    const song = parse(
+      mscx({
+        parts: [{ staves: [1] }],
+        staves: {
+          1: [
+            measure({
+              voices: [
+                timeSig(2, 4) + tempoMark(60) + chord('quarter', [60]) + chord('quarter', [62]),
+              ],
+            }),
+            measure({ voices: [chord('quarter', [64]) + tempoMark(120) + chord('quarter', [65])] }),
+            measure({
+              voices: [
+                chord('eighth', [67]) + tempoMark(90) + chord('eighth', [69]) + rest('quarter'),
+              ],
+            }),
+          ],
+        },
+      }),
+    );
+    expect(song.tempos).toEqual([
+      { beat: 0, bpm: 60 },
+      { beat: 3, bpm: 120 },
+      { beat: 4.5, bpm: 90 },
+    ]);
+    // Three beats at 60, one and a half at 120, half a beat at 90.
+    expect(new TempoMap(song.tempos).beatToSeconds(5)).toBeCloseTo(3 + 0.75 + 1 / 3, 9);
+    expect(song.notes.map((n) => n.startBeat)).toEqual([0, 1, 2, 3, 4, 4.5]);
+  });
+
+  it('places a tempo mark in a second voice where that voice has got to', () => {
+    const song = parse(
+      mscx({
+        parts: [{ staves: [1] }],
+        staves: {
+          1: [
+            measure({
+              voices: [
+                timeSig(4, 4) + tempoMark(60) + chord('whole', [72]),
+                chord('half', [48]) + tempoMark(80) + chord('half', [43]),
+              ],
+            }),
+          ],
+        },
+      }),
+    );
+    expect(song.tempos).toEqual([
+      { beat: 0, bpm: 60 },
+      { beat: 2, bpm: 80 },
+    ]);
+  });
+
+  it('uses the concert key of a transposing staff', () => {
+    const song = parse(
+      mscx({
+        version: '4.20',
+        parts: [{ staves: [1] }],
+        staves: {
+          1: [
+            measure({
+              voices: [
+                '<KeySig><concertKey>-3</concertKey><accidental>-1</accidental></KeySig>' +
+                  timeSig(1, 4) +
+                  chord('quarter', [63]),
+              ],
+            }),
+          ],
+        },
+      }),
+    );
+    expect(song.keySignatures).toEqual([{ beat: 0, fifths: -3 }]);
+  });
+
+  it('warns that repeat signs for several bars are not played', () => {
+    const song = parse(
+      mscx({
+        parts: [{ staves: [1] }],
+        staves: {
+          1: [
+            measure({ voices: [timeSig(1, 4) + tempoMark(60) + chord('quarter', [60])] }),
+            measure({ voices: [chord('quarter', [62])] }),
+            measure({
+              voices: [
+                '<MeasureRepeat><subtype>2</subtype><durationType>measure</durationType><duration>1/4</duration></MeasureRepeat>',
+              ],
+            }),
+          ],
+        },
+      }),
+    );
+    expect(song.warnings).toEqual(['Repeat signs for several bars are not played yet.']);
+  });
+
+  it('says an archive that expands too far is too large, not broken', () => {
+    const bomb = zipSync({ 'score.mscx': new Uint8Array(65 * 1024 * 1024) });
+    expect(() => unzipMscz(bomb)).toThrow(/too large/);
   });
 });
