@@ -237,7 +237,11 @@ so does a run: it goes on in step with its sound once the clock moves again, not
 clock that is not moving, and no notes are marked missed in the silence. What the keyboard shows for a played
 key must not wait for the sound, so while the clock stands still for more than a moment the session ages the
 flashes, blooms, key dips, early/late labels and fading hold bars on the page's clock instead
-(`PracticeSession.frame`), and counts that time in a hold's length (P5-09). Keys whose release can never
+(`PracticeSession.frame`); in wait mode that time counts towards a hold's length, while a listen or
+play-along run waits with its sound (P5-09). The falling notes' steady clock holds the picture once the audio
+clock has stood still for 75 ms instead of running ahead and snapping back, and the session moves its kept
+times at the one switch from the page's clock to the audio clock (`clockSwitches()`), however small the step
+back: on a page opened a moment ago the page's clock itself reads under half a second. Keys whose release can never
 arrive are let go: on a hidden page or `pagehide` (fingers, computer keys and MIDI keys alike), on window blur
 (computer keys), when a MIDI keyboard is swapped or disappears, and when a pointer loses its capture.
 
