@@ -127,7 +127,9 @@ describe('sanitiseSvg', () => {
       'data:text/html;base64,PHNjcmlwdD4=',
       'https://example.org/track.png',
       '//example.org/x.svg#a',
-      ' #only-looks-inside',
+      // A browser trims the space, so this one stays inside, but the rule is strict on purpose:
+      // only a value that starts with # is kept, and Verovio writes nothing else.
+      ' #inside-after-a-space',
     ];
     for (const url of links) {
       for (const attribute of ['href', 'xlink:href', 'HREF', 'XLINK:HREF']) {
@@ -194,6 +196,28 @@ describe('sanitiseSvg', () => {
       ],
     ];
     for (const [dirty, clean] of cases) expect(sanitiseSvg(dirty), dirty).toBe(clean);
+  });
+
+  it('keeps text from the user’s file that only looks like CSS or an attribute, and every tag', () => {
+    // Verovio escapes text with these five references and writes quotes in text as they are.
+    const text = [
+      '<tspan>Rock &amp; Roll</tspan>',
+      '<tspan>P a=b&amp;c</tspan>',
+      '<tspan>x=&quot;1 &lt; 2&quot; &gt; y</tspan>',
+      "<tspan>it's x='1 &amp; 2'</tspan>",
+      '<tspan>C:\\Music url(https://example.org)</tspan>',
+    ].join('');
+    const svg = `<svg><text>${text}</text></svg>`;
+    expect(sanitiseSvg(svg)).toBe(svg);
+    // Text shaped like an attribute that fetches loses those words, never a tag, and an opening
+    // quote in text does not reach into the next tag's attributes.
+    expect(
+      sanitiseSvg(
+        '<svg><text><tspan>x a=C:\\x</tspan><tspan>y b="u\\72l(</tspan><tspan font-size="405px">z</tspan></text></svg>',
+      ),
+    ).toBe(
+      '<svg><text><tspan>x </tspan><tspan>y b="u\\72l(</tspan><tspan font-size="405px">z</tspan></text></svg>',
+    );
   });
 
   it('leaves Verovio’s own pages exactly as they are, music font and style sheet included', async () => {
