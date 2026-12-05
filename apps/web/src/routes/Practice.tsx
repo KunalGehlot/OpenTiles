@@ -1038,13 +1038,14 @@ function PracticeView({
       input.onRelease = (p, time) => {
         if (!echoes.current?.isEcho(false, p, time)) session.release(p, time);
       };
+      // A keyboard unplugged (or a Bluetooth one dropping out) with a key down sends no note-off:
+      // the input lets go of that keyboard's keys, never an echo of the app's own notes.
+      input.onKeysLost = (pitches, time) => {
+        for (const p of pitches) session.release(p, time);
+      };
       // A port opening fires this too; only a real change of keyboards re-renders the screen.
       const same = (a: string[], b: string[]) => a.join('\n') === b.join('\n');
-      // A keyboard unplugged (or a Bluetooth one dropping out) with a key down sends no note-off.
-      let present: string[] = [];
       input.onDevicesChanged = (names) => {
-        if (present.some((name) => !names.includes(name))) session.releaseAll();
-        present = names;
         setMidiDevices((old) => (same(old, names) ? old : names));
         const outs = input.outputNames;
         setMidiOutputs((old) => (same(old, outs) ? old : outs));
@@ -1058,12 +1059,12 @@ function PracticeView({
         return;
       }
       if (midiInUse.current) {
-        // The old input's note-offs stop with it.
+        // The old input's note-offs stop with it, so its keys are let go; keys held on the screen
+        // or the computer stay down.
         midiInUse.current.stop();
-        session.releaseAll();
+        session.releaseFrom(['midi', 'native-midi']);
       }
       midiInUse.current = input;
-      present = input.deviceNames;
       // At once: the keyboard may be played before the screen shows it connected.
       applySoundNow.current(audioContext());
       setMidiInput(input);
