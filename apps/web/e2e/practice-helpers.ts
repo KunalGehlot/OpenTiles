@@ -45,6 +45,14 @@ function keyRow(): { width: number; painted: number; keys: number; lit: number }
   return { width: canvas.width, painted, keys, lit };
 }
 
+/**
+ * True for a white key. The lit-key probe reads the keyboard's bottom row, which only white keys
+ * reach: a check that no key is lit means nothing while the expected keys are all black.
+ */
+export function isWhiteKey(pitch: number): boolean {
+  return [0, 2, 4, 5, 7, 9, 11].includes(((pitch % 12) + 12) % 12);
+}
+
 /** Pixels in the keyboard's bottom row that have the right hand's colour (a lit key). */
 export function litKeyPixels(page: Page): Promise<number> {
   return page.evaluate(keyRow).then((r) => r.lit);

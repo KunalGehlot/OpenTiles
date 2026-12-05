@@ -4,7 +4,13 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { drillChords, parseChordDrillId } from '@opentiles/practice';
-import { keyboardDrawn, litKeyPixels, maxLitKeyPixels, practiceReady } from './practice-helpers';
+import {
+  isWhiteKey,
+  keyboardDrawn,
+  litKeyPixels,
+  maxLitKeyPixels,
+  practiceReady,
+} from './practice-helpers';
 
 /** The computer keys from the A key's C4 up (input/touch-input.ts). */
 const KEYS = [
@@ -68,6 +74,8 @@ test('a chord drill is chosen, read from the sheet with its names, and judged ch
   await expect(page).toHaveURL(/#\/practice\/drill\/chords\.l1\.hr\.n16\.t60\.s\d+$/);
   const id = decodeURIComponent(page.url().split('/').pop() ?? '');
   const keys = chordKeys(id);
+  // Level 1 chords always have a white key, so the lit-key probe below can see the first one.
+  expect(drillChords(parseChordDrillId(id))[0]?.upper.some((n) => isWhiteKey(n.midi))).toBe(true);
   await expect(score(page)).toBeVisible({ timeout: 20_000 });
   // Every chord has its name above it, and the first one is marked to play.
   await expect(page.locator('[data-testid="score-strip"] g.dir')).toHaveCount(16);
@@ -177,10 +185,16 @@ test('falling keys draw the chord names on the bars and light the keys, as the l
   await expect(page.locator('[data-testid="score-strip"] g.dir').first()).toContainText(
     first ?? '?',
   );
-  // Level 7 lights no key in falling keys.
+  // Level 7 lights no key in falling keys. Its first chord has a white key, which the lit-key
+  // probe can see (seed 3's is all black keys, so nothing could have shown).
+  const seed = Array.from({ length: 50 }, (_, i) => i + 1).find((s) =>
+    drillChords(parseChordDrillId(`chords.l7.hr.n4.t60.s${s}`))[0]?.upper.some((n) =>
+      isWhiteKey(n.midi),
+    ),
+  );
   await page.goto('./#/drills/chords');
   await page.getByRole('combobox', { name: 'Show', exact: true }).selectOption('falling');
-  await page.goto('./#/practice/drill/chords.l7.hr.n4.t60.s3');
+  await page.goto(`./#/practice/drill/chords.l7.hr.n4.t60.s${seed}`);
   await expect(canvas).toHaveAttribute('data-chords', /\S/);
   // The level 1 drill above lit keys in this same probe; here a drawn keyboard stays unlit.
   await keyboardDrawn(page);

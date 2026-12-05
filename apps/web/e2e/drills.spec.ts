@@ -1,7 +1,14 @@
 // Sight-reading drills (P5-05): generated on the device, read from the score, nothing given away.
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { keyboardDrawn, litKeyPixels, maxLitKeyPixels, practiceReady } from './practice-helpers';
+import { generateDrill, parseDrillId } from '@opentiles/practice';
+import {
+  isWhiteKey,
+  keyboardDrawn,
+  litKeyPixels,
+  maxLitKeyPixels,
+  practiceReady,
+} from './practice-helpers';
 
 /** Wait mode moves on only for the right key: try C4–G4 and its black keys until it moves. */
 async function playStep(page: Page): Promise<void> {
@@ -23,6 +30,12 @@ test('a drill is chosen, read from the score with nothing given away, and timed'
   await page.getByRole('combobox', { name: 'Key' }).selectOption({ label: 'G major' });
   await page.getByRole('link', { name: 'Start a drill' }).click();
   await expect(page).toHaveURL(/#\/practice\/drill\/treble\.1\.1\.notes\.8\.\d+$/);
+  // The chosen drill's seed is random, and one in five in G major opens on F♯, a black key the
+  // lit-key probe cannot see. The same drill with a seed that opens on a white key is read here.
+  const seed = Array.from({ length: 50 }, (_, i) => i + 1).find((s) =>
+    isWhiteKey(generateDrill(parseDrillId(`treble.1.1.notes.8.${s}`)).notes[0]?.pitch ?? 61),
+  );
+  await page.goto(`./#/practice/drill/treble.1.1.notes.8.${seed}`);
   await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
   // The score shows the note to read; no view switch, no overview, no lit key.
   await expect(page.locator('g.note.ot-expected')).not.toHaveCount(0);
