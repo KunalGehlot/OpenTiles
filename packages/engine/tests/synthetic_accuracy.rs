@@ -22,11 +22,20 @@ const SCALES_WAIT: (f64, f64) = (0.84, 0.08);
 const SCALES_PLAY: (f64, f64) = (0.62, 0.06);
 /// Share of chords played exactly as expected that still got a wrong-note report, at most, for the
 /// four-note suites (wait, pedal, play-along) and the scale suites (wait, play-along). Measured on
-/// 2026-12-05: four-note 28.8 % / 34.2 % / 42.5 %, scales 17.4 % / 40.0 %. These are high (see
-/// `four_note`), so they only guard against regressions: with the wait-mode `wrong` threshold
-/// lowered from 0.45 to 0.30, four-note wait rises to 44.2 % and with pedal to 50.0 %.
-const FOUR_NOTE_FALSE: (f64, f64, f64) = (0.35, 0.40, 0.48);
-const SCALES_FALSE: (f64, f64) = (0.22, 0.46);
+/// 2026-12-05 after octave candidates were judged against the other expected notes' harmonics:
+/// four-note 8.8 % / 13.8 % / 9.4 %, scales 1.5 % / 3.3 % (before: 28.8 % / 34.2 % / 42.5 % and
+/// 17.4 % / 40.0 %, mostly the octave above or below an expected note reported as played). With
+/// the wait-mode `wrong` threshold lowered from 0.45 to 0.30, four-note wait rises to 21.3 % and
+/// with pedal to 23.3 %.
+const FOUR_NOTE_FALSE: (f64, f64, f64) = (0.12, 0.17, 0.13);
+const SCALES_FALSE: (f64, f64) = (0.04, 0.05);
+/// Share of wrong notes played instead of an expected one that were reported, at least, for the
+/// same suites. Measured on 2026-12-05: four-note 67.7 % / 36.1 % / 73.8 %, scales 81.7 % /
+/// 75.2 % (before the change above: 71.5 % / 41.6 % / 78.4 % and 88.7 % / 82.4 %; the scales lost
+/// most where the right hand plays an octave below the expected note and lands on a harmonic of
+/// the left hand's note, which no longer counts as played).
+const FOUR_NOTE_REPORTED: (f64, f64, f64) = (0.64, 0.33, 0.70);
+const SCALES_REPORTED: (f64, f64) = (0.78, 0.72);
 
 /// Acceptance rate of the wrong-note pass that moved one expected pitch by `delta` semitones.
 fn substitution_rate(r: &EvalReport, delta: i16) -> f64 {
@@ -119,9 +128,10 @@ fn wait_mode_without_pedal() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
-    // Measured 2026-12-05: -12 0.0 %, +12 2.6 %; reported 94.7 %, false reports 0.8 % of chords
+    // Measured 2026-12-05: -12 0.0 %, +12 2.6 %; reported 94.1 % (94.7 % before octave candidates
+    // were judged against the other expected notes' harmonics), false reports 0.8 % of chords
     // (2/240). With the wait-mode `wrong` threshold raised from 0.45 to 0.80, reported drops
-    // to 79.1 %.
+    // to 78.5 %.
     assert_octaves_rejected(&r, 0.05);
     assert_wrong_reporting(&r, 0.90, 0.03);
 }
@@ -144,8 +154,8 @@ fn wait_mode_with_pedal() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
-    // Measured 2026-12-05: -12 3.0 %, +12 2.6 %; reported 80.4 %, false reports 3.3 % of chords
-    // (8/240). With `wrong` at 0.80, reported drops to 51.9 %.
+    // Measured 2026-12-05: -12 3.0 %, +12 2.6 %; reported 79.6 % (80.4 % before), false reports
+    // 2.1 % of chords (5/240; 3.3 % before). With `wrong` at 0.80, reported drops to 51.2 %.
     assert_octaves_rejected(&r, 0.06);
     assert_wrong_reporting(&r, 0.75, 0.06);
 }
@@ -185,7 +195,8 @@ fn play_along_mode_is_stricter() {
         play.correct.rate(),
         wait.correct.rate()
     );
-    // Measured 2026-12-05: reported 95.2 %, false reports 3.1 % of chords (5/160).
+    // Measured 2026-12-05: reported 94.3 % (95.2 % before), false reports 0.6 % of chords (1/160;
+    // 3.1 % before).
     assert_wrong_reporting(&play, 0.90, 0.06);
 }
 
@@ -233,7 +244,7 @@ fn four_note_chords_in_wait_mode() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
-    assert_false_reports(&r, FOUR_NOTE_FALSE.0);
+    assert_wrong_reporting(&r, FOUR_NOTE_REPORTED.0, FOUR_NOTE_FALSE.0);
 }
 
 #[test]
@@ -253,7 +264,7 @@ fn four_note_chords_with_pedal() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
-    assert_false_reports(&r, FOUR_NOTE_FALSE.1);
+    assert_wrong_reporting(&r, FOUR_NOTE_REPORTED.1, FOUR_NOTE_FALSE.1);
 }
 
 #[test]
@@ -273,7 +284,7 @@ fn four_note_chords_in_play_along() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
-    assert_false_reports(&r, FOUR_NOTE_FALSE.2);
+    assert_wrong_reporting(&r, FOUR_NOTE_REPORTED.2, FOUR_NOTE_FALSE.2);
 }
 
 /// Scales with both hands as the scale drills play them (P7-22): pairs of notes an octave apart,
@@ -311,7 +322,7 @@ fn scales_hands_together_in_wait_mode() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
-    assert_false_reports(&r, SCALES_FALSE.0);
+    assert_wrong_reporting(&r, SCALES_REPORTED.0, SCALES_FALSE.0);
 }
 
 #[test]
@@ -331,5 +342,5 @@ fn scales_hands_together_in_play_along() {
         "wrong-note acceptance {}",
         r.wrong.rate()
     );
-    assert_false_reports(&r, SCALES_FALSE.1);
+    assert_wrong_reporting(&r, SCALES_REPORTED.1, SCALES_FALSE.1);
 }
