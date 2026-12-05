@@ -55,7 +55,7 @@ describe('a chord drill in wait mode', () => {
     const [first, second] = session.chords.attempts;
     expect(first).toMatchObject({ index: 0, firstTry: true, seconds: 0 });
     expect(second).toMatchObject({ index: 1, firstTry: false, seconds: 2 });
-    expect(second?.causes.length).toBe(1);
+    expect(second?.causes).toEqual(['extra']);
     session.rebuild();
     expect(session.status().chords).toMatchObject({ judged: 0 });
   });
@@ -124,6 +124,6 @@ describe('a chord drill at a tempo', () => {
     expect(attempts.map((a) => a.firstTry)).toEqual([true, false, false, false]);
     expect(attempts[3]?.causes).toEqual(['missing']);
     expect(attempts[1]?.causes).toEqual([]);
-    expect(attempts[2]?.causes.length).toBe(1);
+    expect(attempts[2]?.causes).toEqual(['extra']);
   });
 });
