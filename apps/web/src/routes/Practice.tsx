@@ -40,7 +40,7 @@ import type {
   ScaleStats,
 } from '@opentiles/practice';
 import type { ScoreHints, Song } from '@opentiles/song-model';
-import { audioContext, audioStarted, now, unlockAudio } from '../audio/context';
+import { audioContext, audioStarted, clockSwitches, now, unlockAudio } from '../audio/context';
 import { MidiOutInstrument, playbackInstrument, SentNotes } from '../audio/midi-out';
 import { playsOn, playsOnMessage, playsOnUnavailableHint } from '../audio/plays-on';
 import { synthFor } from '../audio/synth';
@@ -488,7 +488,7 @@ function PracticeView({
         : { ...rangeFor(prepared.played.notes.map((n) => n.pitch)), fixed: false },
     [range, prepared],
   );
-  const [session] = useState(() => new PracticeSession(prepared.played, now));
+  const [session] = useState(() => new PracticeSession(prepared.played, now, null, clockSwitches));
   const [status, setStatus] = useState<SessionStatus>(() => session.status());
 
   // A MIDI piece with the learner's PDF: the PDF is read in the background whichever view is

@@ -42,14 +42,20 @@ function scale(bars = 4): Song {
 }
 
 function setup(song = scale()) {
-  const clock = { t: 0 };
+  /** `switches` counts the practice clock's switches to the audio clock, as `clockSwitches()`. */
+  const clock = { t: 0, switches: 0 };
   const synth: PianoSynth = {
     volume: 1,
     noteOn: () => ({ stop: () => {} }),
     play: () => ({ stop: () => {} }),
     click: () => {},
   };
-  const session = new PracticeSession(song, () => clock.t, synth);
+  const session = new PracticeSession(
+    song,
+    () => clock.t,
+    synth,
+    () => clock.switches,
+  );
   const clicks: { when: number; accent: boolean }[] = [];
   session.setClickOutput((when, accent) => clicks.push({ when, accent }));
   /** Advances the clock in 1/60 s frames. */
@@ -585,6 +591,28 @@ describe('the clock switching to the audio clock', () => {
     expect(seconds).toBeGreaterThan(0.5);
     expect(seconds).toBeLessThan(1.5);
     expect(session.renderings()?.asPlayed.map((n) => n.pitch)).toEqual([61, 60, 62, 64, 65]);
+  });
+
+  it('moves the run with the switch however small the step back (a page opened a moment ago)', () => {
+    // Sound starts 0.4 s after the page loaded: the page's clock reads 0.4 and the audio clock
+    // begins at 0.02, a step back under CLOCK_SWITCH that is still the switch.
+    const { session, clock, run, press } = setup(scale(1));
+    let seconds = -1;
+    session.onFinish = (_, s) => (seconds = s);
+    clock.t = 0.4;
+    press(60);
+    clock.t = 0.02;
+    clock.switches = 1;
+    for (const p of [62, 64, 65, 67]) {
+      run(0.05);
+      press(p);
+    }
+    expect(session.status().finished).toBe(true);
+    // The first key to the last: about 0.2 s of presses (less the frame the switch is noticed in),
+    // never negative or zero.
+    expect(seconds).toBeGreaterThan(0.1);
+    expect(seconds).toBeLessThan(0.4);
+    expect(session.status().elapsed).toBeGreaterThan(0.1);
   });
 
   it('rides through a small step back of the clock without stopping a run', () => {

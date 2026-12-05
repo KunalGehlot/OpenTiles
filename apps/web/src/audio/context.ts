@@ -5,6 +5,8 @@ import { t } from '../i18n';
 let context: AudioContext | null = null;
 /** True once the context has run. Until then its clock stands still, so `now()` uses the page's. */
 let ran = false;
+/** How often `now()` has switched to another clock: once, when sound first starts. */
+let switches = 0;
 /** How long `unlockAudio` waits for sound to start before going on without it. */
 const RESUME_WAIT_MS = 2000;
 
@@ -56,8 +58,18 @@ export function audioStarted(): boolean {
  */
 export function now(): number {
   if (context && (ran || context.state === 'running')) {
+    if (!ran) switches += 1;
     ran = true;
     return context.currentTime;
   }
   return performance.now() / 1000;
+}
+
+/**
+ * How often `now()` has switched clocks (from the page's to the audio clock when sound first
+ * starts). The practice session moves its kept times with a switch however small its step back: on
+ * a page opened a moment ago the page's clock itself reads under half a second.
+ */
+export function clockSwitches(): number {
+  return switches;
 }

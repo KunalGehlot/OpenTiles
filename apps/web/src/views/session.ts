@@ -393,11 +393,18 @@ export class PracticeSession {
   private leadPending = false;
   /** The practice clock's last reading, to notice it switching (see `time`). */
   private lastClock = -Infinity;
+  /** `clockSwitches` at the last reading. */
+  private lastSwitches = Number.NaN;
 
+  /**
+   * `clockSwitches` counts the practice clock's switches to another clock (`clockSwitches()` in
+   * audio/context.ts); without it only a step back larger than `CLOCK_SWITCH` counts as one.
+   */
   constructor(
     song: Song,
     private readonly clock: () => number,
     private synth: PianoSynth | null = null,
+    private readonly clockSwitches: () => number = () => 0,
   ) {
     this.songValue = song;
     this.display = steadyClock(clock);
@@ -419,8 +426,11 @@ export class PracticeSession {
   private time(): number {
     const t = this.clock();
     const last = this.lastClock;
+    const switches = this.clockSwitches();
+    const switched = switches !== this.lastSwitches && Number.isFinite(last) && t !== last;
     this.lastClock = t;
-    if (t < last - CLOCK_SWITCH) this.moveTimes(t - last, t);
+    this.lastSwitches = switches;
+    if (switched || t < last - CLOCK_SWITCH) this.moveTimes(t - last, t);
     return t;
   }
 
