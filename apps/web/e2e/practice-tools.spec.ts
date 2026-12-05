@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { storedSetting } from './practice-helpers';
 
 // Metronome and loop section (PLAN.md P1-13, P2-08).
 
@@ -217,7 +218,8 @@ test('live stats are off until chosen, then count the run (P5-07)', async ({ pag
   await expect(live).toContainText('1 good');
   await expect(live).toContainText('1 wrong');
   await expect(live).toContainText('streak 1');
-  // Remembered on this device.
+  // Remembered on this device: reload once IndexedDB, which the app reads first, has the choice.
+  await expect.poll(() => storedSetting(page, 'practicePrefs')).toMatchObject({ liveStats: true });
   await page.reload();
   await expect(page.getByTestId('live-stats')).toBeVisible();
 });
