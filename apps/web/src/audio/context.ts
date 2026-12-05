@@ -3,83 +3,10 @@
 import { t } from '../i18n';
 
 let context: AudioContext | null = null;
+/** True once the context has run. Until then its clock stands still, so `now()` uses the page's. */
+let ran = false;
 /** How long `unlockAudio` waits for sound to start before going on without it. */
 const RESUME_WAIT_MS = 2000;
-
-/**
- * Clock snapshot needed from an AudioContext. Kept minimal so unit tests can drive it without
- * constructing a Web Audio context.
- */
-export interface AudioClockSource {
-  state: string;
-  currentTime: number;
-}
-
-/**
- * Practice clock driven by AudioContext.currentTime while audio is running, falling back smoothly
- * to the page clock if iOS interrupts or suspends the context or stalls currentTime so animations
- * and key flashes never freeze.
- */
-export class AudioClock {
-  private everRan = false;
-  private lastRaw = 0;
-  private lastChangePerf = 0;
-  private fallback = false;
-  private anchorAudio = 0;
-  private anchorPerf = 0;
-  private lastReturned = 0;
-
-  constructor(
-    private readonly perfNow: () => number = () => performance.now() / 1000,
-    private readonly stallSeconds = 0.25,
-  ) {}
-
-  now(ctx: AudioClockSource | null): number {
-    const p = this.perfNow();
-    if (ctx && ctx.state === 'running') {
-      if (!this.everRan) {
-        this.everRan = true;
-        this.lastRaw = ctx.currentTime;
-        this.lastChangePerf = p;
-        this.fallback = false;
-        this.lastReturned = ctx.currentTime;
-        return this.lastReturned;
-      }
-      if (ctx.currentTime !== this.lastRaw) {
-        this.lastRaw = ctx.currentTime;
-        this.lastChangePerf = p;
-        this.fallback = false;
-        this.lastReturned = ctx.currentTime;
-        return this.lastReturned;
-      }
-      if (this.fallback) {
-        this.lastReturned = this.anchorAudio + (p - this.anchorPerf);
-        return this.lastReturned;
-      }
-      if (p - this.lastChangePerf <= this.stallSeconds) {
-        this.lastReturned = ctx.currentTime;
-        return this.lastReturned;
-      }
-      this.fallback = true;
-      this.anchorAudio = this.lastReturned;
-      this.anchorPerf = p;
-      this.lastReturned = this.anchorAudio + (p - this.anchorPerf);
-      return this.lastReturned;
-    }
-
-    if (!this.everRan) return p;
-
-    if (!this.fallback) {
-      this.fallback = true;
-      this.anchorAudio = this.lastReturned;
-      this.anchorPerf = p;
-    }
-    this.lastReturned = this.anchorAudio + (p - this.anchorPerf);
-    return this.lastReturned;
-  }
-}
-
-const clock = new AudioClock();
 
 export function audioContext(): AudioContext | null {
   return context;
@@ -110,16 +37,27 @@ export async function unlockAudio(): Promise<AudioContext> {
   return context;
 }
 
-/** True while sound on this device is running: notes scheduled now are heard when they are due. */
+/**
+ * True while sound on this device is running: notes scheduled now are heard when they are due.
+ * False again while iPadOS interrupts or suspends the context, so the next tap or key resumes it
+ * (Practice.tsx); nothing resumes it without a gesture (Safari rules, docs/architecture.md).
+ */
 export function audioStarted(): boolean {
   return context !== null && context.state === 'running';
 }
 
 /**
  * Current time on the audio clock once it has run, or on the page's clock before: a context that
- * never starts would otherwise stop the falling notes and every run. If iOS interrupts or stalls
- * the audio clock, `AudioClock` continues smoothly on the page clock until audio ticks again.
+ * never starts would otherwise stop the falling notes and every run. Once it has run, the audio
+ * clock stays the clock, even while iPadOS interrupts it (Siri, a call, the screen lock) or a route
+ * change stalls it: a run then pauses with its sound and goes on where it was, and nothing is
+ * scheduled ahead of a clock that stands still. What must not wait for the sound (a key's glow
+ * fading after it is let go) runs on the page's clock meanwhile (`PracticeSession.frame`).
  */
 export function now(): number {
-  return clock.now(context);
+  if (context && (ran || context.state === 'running')) {
+    ran = true;
+    return context.currentTime;
+  }
+  return performance.now() / 1000;
 }

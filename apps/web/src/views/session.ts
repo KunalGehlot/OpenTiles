@@ -228,7 +228,13 @@ function easeInOut(k: number): number {
 /** How long a judged hold bar stays on screen after it ends (seconds). */
 const HOLD_FADE = 0.4;
 /** A step back of the practice clock larger than this is the switch to the audio clock (seconds). */
-const CLOCK_SWITCH = 0.05;
+const CLOCK_SWITCH = 0.5;
+/**
+ * How long the practice clock may stand still before the screen stops waiting for it (seconds).
+ * The audio clock moves in buffer-sized steps, so a frame or two without a step is normal; longer
+ * means iPadOS interrupted the sound or a route change stalled it.
+ */
+const STILL_AFTER = 0.15;
 
 export class PracticeSession {
   readonly tempoMap: TempoMap;
@@ -371,6 +377,15 @@ export class PracticeSession {
   onTempo: (factor: number) => void = () => {};
 
   private lastFramePerf = 0;
+  /** The practice clock at the last frame, and the page's clock (s) when it last moved. */
+  private frameClock = Number.NaN;
+  private clockMovedAt = 0;
+  /** How much of the current stand-still the screen has already caught up with (s). */
+  private stillAged = 0;
+  /** Page seconds the practice clock has stood still in all, so holds can count them. */
+  private stood = 0;
+  /** `stood` when each open hold began. */
+  private readonly holdStood = new WeakMap<Hold, number>();
   private readonly display: () => number;
   /** The wait-mode count-in and the other hand's opening, up to the learner's first step. */
   private lead: { timeline: Timeline; playback: PlaybackCursor; untilBeat: number } | null = null;
@@ -1019,11 +1034,24 @@ export class PracticeSession {
     const hold = this.holds.get(pitch);
     if (!hold || hold.end !== undefined) return;
     hold.end = Math.max(hold.start, time);
+    const held = hold.end - hold.start + this.stoodSince(hold);
     if (hold.judgement) return;
-    let j = judgeHold(hold.length, hold.end - hold.start);
+    let j = judgeHold(hold.length, held);
     // In wait mode the learner sets the pace; holding on while finding the next note is fine.
     if (j === 'long' && this.mode === 'wait') j = 'good';
     this.judgeHoldAs(hold, j, this.time());
+  }
+
+  /**
+   * Lets go of every key still down, as if each came up at `time`: its note-off may never come
+   * (the page hidden mid-press, a MIDI keyboard unplugged or swapped), and a key that never comes
+   * up would stay lit and its hold bar full for good.
+   */
+  releaseAll(time = this.time()): void {
+    const down = new Set(this.keys.keys());
+    for (const [pitch, hold] of this.holds) if (hold.end === undefined) down.add(pitch);
+    for (const pitch of this.echoVoices.keys()) down.add(pitch);
+    for (const pitch of down) this.release(pitch, time);
   }
 
   /** Key presses count for the run's recording while the run is on. */
@@ -1040,13 +1068,20 @@ export class PracticeSession {
     // The microphone hears a note start but not the key coming up.
     if (e.source === 'microphone' || !this.judgeHolds) return;
     const start = e.time - (this.latency[e.source] ?? 0);
-    this.holds.set(n.pitch, {
+    const hold: Hold = {
       pitch: n.pitch,
       noteId: n.id,
       hand: n.hand,
       start,
       length: this.secondsFor(n),
-    });
+    };
+    this.holds.set(n.pitch, hold);
+    this.holdStood.set(hold, this.stood);
+  }
+
+  /** How long the practice clock has stood still while `hold` was down (s). */
+  private stoodSince(hold: Hold): number {
+    return this.stood - (this.holdStood.get(hold) ?? this.stood);
   }
 
   private judgeHoldAs(hold: Hold, judgement: HoldJudgement, t: number): void {
@@ -1065,7 +1100,7 @@ export class PracticeSession {
         continue;
       }
       if (hold.judgement) continue;
-      const held = t - hold.start;
+      const held = t - hold.start + this.stoodSince(hold);
       if (this.mode === 'wait') {
         if (held >= hold.length) this.judgeHoldAs(hold, 'good', t);
       } else if (held > holdOverdueAfter(hold.length)) {
@@ -1327,6 +1362,7 @@ export class PracticeSession {
     const perf = performance.now() / 1000;
     const dt = this.lastFramePerf ? Math.min(0.1, perf - this.lastFramePerf) : 0;
     this.lastFramePerf = perf;
+    this.ageWhileStill(t, perf);
     this.flashes = this.flashes.filter((f) => f.until > t);
     // A little after a run ends, the display glides back to the start of the piece, keeping the
     // marks and the summary. The score view rides along on `beat` (score-controller.ts).
@@ -1403,6 +1439,36 @@ export class PracticeSession {
     }
     this.emitStatus();
     return t;
+  }
+
+  /**
+   * While the practice clock stands still (iPadOS interrupted the sound, or a dropout stalled it),
+   * a run waits for the sound, but what the screen shows for a key once it is played must not:
+   * the flash and bloom, the early/late label, the key's dip and an ended hold's fade age on the
+   * page's clock instead, so a key let go goes dark as usual (P5-09). Nothing that is heard or
+   * judged moves, so the run goes on in step with its sound when the clock moves again.
+   */
+  private ageWhileStill(t: number, perf: number): void {
+    if (t !== this.frameClock) {
+      this.frameClock = t;
+      this.clockMovedAt = perf;
+      this.stillAged = 0;
+      return;
+    }
+    const still = perf - this.clockMovedAt;
+    if (still <= STILL_AFTER) return;
+    const by = still - this.stillAged;
+    this.stillAged = still;
+    this.stood += by;
+    for (const f of this.flashes) f.until -= by;
+    for (const l of this.labels) l.until -= by;
+    for (const [pitch, at] of this.strikes) this.strikes.set(pitch, at - by);
+    for (const h of this.holds.values()) {
+      if (h.end === undefined) continue;
+      // Both ends move, so the drained part drawn stays the same while it fades.
+      h.start -= by;
+      h.end -= by;
+    }
   }
 
   /** The steady click in wait mode: it keeps time at the practice tempo, whatever is played. */
