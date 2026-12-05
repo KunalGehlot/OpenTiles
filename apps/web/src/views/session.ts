@@ -1445,8 +1445,9 @@ export class PracticeSession {
    * While the practice clock stands still (iPadOS interrupted the sound, or a dropout stalled it),
    * a run waits for the sound, but what the screen shows for a key once it is played must not:
    * the flash and bloom, the early/late label, the key's dip and an ended hold's fade age on the
-   * page's clock instead, so a key let go goes dark as usual (P5-09). Nothing that is heard or
-   * judged moves, so the run goes on in step with its sound when the clock moves again.
+   * page's clock instead, so a key let go goes dark as usual (P5-09); so does the pause before a
+   * wait-mode loop goes round again. Nothing that is heard moves, so the run goes on in step with
+   * its sound when the clock moves again.
    */
   private ageWhileStill(t: number, perf: number): void {
     if (t !== this.frameClock) {
@@ -1462,6 +1463,8 @@ export class PracticeSession {
     this.stood += by;
     for (const f of this.flashes) f.until -= by;
     for (const l of this.labels) l.until -= by;
+    // A looped section played on a MIDI keyboard goes round again after its pause, sound or not.
+    if (this.loopRestartAt) this.loopRestartAt -= by;
     for (const [pitch, at] of this.strikes) this.strikes.set(pitch, at - by);
     for (const h of this.holds.values()) {
       if (h.end === undefined) continue;

@@ -193,7 +193,7 @@ describe('sound while the audio is interrupted', () => {
     r.press(60);
     r.run(1, false);
     expect(r.sounds.length).toBeGreaterThan(0);
-    for (const s of r.sounds) expect(s.when - s.at).toBeLessThanOrEqual(0.1);
+    for (const s of r.sounds) expect(Math.abs(s.when - s.at)).toBeLessThanOrEqual(0.1);
   });
 });
 
@@ -227,6 +227,21 @@ describe('key glows while the audio clock stands still', () => {
     r.release(61);
     r.run(1, false);
     expect(lit(r.session, 61, r.now())).toEqual(dark);
+  });
+
+  it('goes round a wait-mode loop again while the audio clock is frozen', async () => {
+    const r = await rig(scale(2));
+    r.session.setLoop({ fromMeasure: 0, toMeasure: 0 });
+    r.run(1);
+    r.ctx.state = 'interrupted';
+    for (const p of [60, 62, 64, 65]) {
+      r.press(p);
+      r.run(0.1, false);
+      r.release(p);
+    }
+    r.run(1, false); // past the pause between runs
+    r.press(60);
+    expect(r.session.wait.index).toBe(1);
   });
 
   it('judges a hold by how long the key was down, even while the audio clock is frozen', async () => {
