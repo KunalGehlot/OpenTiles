@@ -279,6 +279,12 @@ export class PracticeSession {
   /** True when the app's notes can be heard: sound on this device has started, or a keyboard plays. */
   soundReady: () => boolean = () => true;
   /**
+   * True while this device's sound had started and is held up (iPadOS interrupted or suspended
+   * it, `soundPaused()`). Clicks, which always sound on this device, are dropped meanwhile instead
+   * of queuing up to sound together when it comes back (P5-09); the notes played are still judged.
+   */
+  soundHeld: () => boolean = () => false;
+  /**
    * How much the screen gives away (P5-05): falling notes and the keys to press (`full`), the keys
    * only (`keys`), or nothing but the score (`none`, for sight-reading drills).
    */
@@ -523,6 +529,7 @@ export class PracticeSession {
   }
 
   private click(when: number, accent: boolean): void {
+    if (this.soundHeld()) return;
     if (this.clickOut) this.clickOut(when, accent);
     else this.synth?.click(when, accent);
   }
@@ -1532,7 +1539,8 @@ export class PracticeSession {
   /** The steady click in wait mode: it keeps time at the practice tempo, whatever is played. */
   private runWaitClick(t: number): void {
     const audible = this.clickOut !== null || this.synth !== null;
-    if (!this.metronome || !audible || (this.wait.finished && !this.loop)) {
+    // While the sound is held up the click starts afresh once it is back, rather than catching up.
+    if (!this.metronome || !audible || this.soundHeld() || (this.wait.finished && !this.loop)) {
       this.waitClick = null;
       return;
     }

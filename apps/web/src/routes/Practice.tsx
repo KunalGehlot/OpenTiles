@@ -40,7 +40,16 @@ import type {
   ScaleStats,
 } from '@opentiles/practice';
 import type { ScoreHints, Song } from '@opentiles/song-model';
-import { audioContext, audioStarted, clockSwitches, now, unlockAudio } from '../audio/context';
+import {
+  audioContext,
+  audioStarted,
+  clockSwitches,
+  now,
+  onSoundChange,
+  soundPaused,
+  unlockAudio,
+  whileSoundRuns,
+} from '../audio/context';
 import { MidiOutInstrument, playbackInstrument, SentNotes } from '../audio/midi-out';
 import { playsOn, playsOnMessage, playsOnUnavailableHint } from '../audio/plays-on';
 import { synthFor } from '../audio/synth';
@@ -53,12 +62,14 @@ import {
   midiUnavailableMessage,
   midiUnavailableReason,
   midiAllowed,
+  midiKeyMayResumeSound,
   midiWaitingMessage,
   pickOutput,
   startMidiInput,
   webMidiSupported,
 } from '../input/midi-input';
 import type { MidiKeyboardInput } from '../input/midi-input';
+import { nativeMidiAvailable } from '../input/native-midi-input';
 import type { MicInput } from '../input/mic-input';
 import { TouchInput } from '../input/touch-input';
 import { href, navigate } from '../lib/router';
@@ -544,6 +555,8 @@ function PracticeView({
   const [inputError, setInputError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [midiWaiting, setMidiWaiting] = useState(false);
+  // Sound on this device had started and the device holds it up (iPadOS: Siri, a call, the lock).
+  const [soundHeldUp, setSoundHeldUp] = useState(false);
   const [showLoop, setShowLoop] = useState(false);
   const [midiCalibrating, setMidiCalibrating] = useState(false);
   const [micCalibrating, setMicCalibrating] = useState<MicInput | null>(null);
@@ -652,6 +665,7 @@ function PracticeView({
     // note. The count-in's opening waits while it could not be heard.
     session.countIn = !drill || (drill.kind !== 'sight' && drill.prefs.pace === 'tempo');
     session.soundReady = () => audioStarted() || keyboardOut.current !== null || soundTried.current;
+    session.soundHeld = soundPaused;
     // Start from the learner's last choices.
     session.setMode(prefs.mode);
     session.setHands(startHands);
@@ -734,7 +748,8 @@ function PracticeView({
   // draws no frames, so the piece would stop there anyway. Every key still down is let go too: its
   // finger, keyup or note-off may never reach a hidden page, and the key would stay lit (P5-09).
   // Coming back resumes nothing by itself: Safari allows that only from a tap, and the next tap or
-  // key does it (audioStarted() turns false while iPadOS interrupts the sound).
+  // key does it (audioStarted() turns false while iPadOS interrupts the sound; in the iPad app a
+  // MIDI key does it too).
   useEffect(() => {
     const leave = () => {
       held.releaseAll();
@@ -873,7 +888,9 @@ function PracticeView({
   // The keyboard needs no sound on this device: its part plays even before the browser lets this
   // device sound (wait mode on a MIDI keyboard may never see a tap or a click).
   const applySound = (ctx: AudioContext | null) => {
-    const device = ctx ? synthFor(ctx) : null;
+    // Held back while iPadOS holds this device's sound up: notes handed over then would all sound
+    // at once when it comes back (P5-09). A MIDI keyboard's own sound plays on.
+    const device = ctx ? whileSoundRuns(synthFor(ctx)) : null;
     // A keyboard that has just connected is not on the screen yet; its own lists say where it plays.
     const input = midiInUse.current;
     const to =
@@ -979,6 +996,42 @@ function PracticeView({
     wrapRef.current?.setAttribute('data-ready', '');
   }, []);
 
+  // A quiet line while the device holds sound up, gone once it runs again. The context says when it
+  // changes; WebKit may not say so on coming back to the page, so that is checked too.
+  useEffect(() => {
+    const update = () => setSoundHeldUp(soundPaused());
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') update();
+    };
+    const off = onSoundChange(update);
+    document.addEventListener('visibilitychange', onVisibility);
+    update();
+    return () => {
+      off();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  // A key on the MIDI keyboard brings back sound the device held up, where that needs no tap: in the
+  // iPad app (a learner on the keyboard alone may never touch the screen, and the practice clock
+  // would stand still meanwhile), and in a browser with Web MIDI once the page has been used (P6-19).
+  // One try at a time: keys come fast, and each try may wait up to two seconds.
+  const keyResume = useRef<Promise<void> | null>(null);
+  const resumeFromKey = () => {
+    if (keyResume.current || !soundPaused()) return;
+    const may = midiKeyMayResumeSound({
+      native: nativeMidiAvailable(),
+      webMidi: webMidiSupported(),
+      hasBeenActive: navigator.userActivation?.hasBeenActive ?? false,
+    });
+    if (!may) return;
+    keyResume.current = ensureAudio()
+      .catch(() => {})
+      .finally(() => {
+        keyResume.current = null;
+      });
+  };
+
   const toggle = async () => {
     // Stopping needs no sound, so it never waits for the browser to start audio (which can take
     // up to two seconds where it never starts): the keyboard and the screen stop at once.
@@ -1039,7 +1092,9 @@ function PracticeView({
     try {
       const input = createMidiInput();
       input.onNote = (e) => {
-        if (!echoes.current?.isEcho(true, e.pitch, e.time)) session.input(e);
+        if (echoes.current?.isEcho(true, e.pitch, e.time)) return;
+        resumeFromKey();
+        session.input(e);
       };
       input.onRelease = (p, time) => {
         if (!echoes.current?.isEcho(false, p, time)) session.release(p, time);
@@ -1082,7 +1137,8 @@ function PracticeView({
       await applyMidiCalibration(input.deviceNames);
       // Played on a MIDI keyboard alone, the screen may never be tapped. Chrome and Firefox let
       // sound start once the page has been used (a link followed here counts). Only with Web MIDI:
-      // Safari and the iPad app have none, so sound there still starts only from a gesture.
+      // Safari has none, and the iPad app starts sound from a gesture first; after that a key there
+      // brings it back when iPadOS held it up (resumeFromKey).
       if (webMidiSupported() && navigator.userActivation?.hasBeenActive && !audioStarted()) {
         ensureAudio().catch(() => {});
       }
@@ -1695,6 +1751,13 @@ function PracticeView({
             </span>
           </div>
         )}
+        <div className="sound-paused" role="status">
+          {soundHeldUp && (
+            <p className="sound-paused__text" data-testid="sound-paused">
+              {t('Sound paused by the device. Tap to bring it back.')}
+            </p>
+          )}
+        </div>
         {status.tapToStart && (
           <div className="countdown" role="status">
             <p className="countdown__tap">

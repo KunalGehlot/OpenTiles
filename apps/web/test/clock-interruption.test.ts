@@ -99,7 +99,11 @@ async function rig(song = scale()) {
     },
     click: (when) => log('click', when),
   };
-  const session = new PracticeSession(song, audio.now, synth);
+  // Wired as the practice screen wires it: the device's sound is held back while it is held up.
+  const device = audio.whileSoundRuns(synth);
+  const session = new PracticeSession(song, audio.now, device);
+  session.midiEcho = device;
+  session.soundHeld = audio.soundPaused;
   session.setClickOutput((when) => log('click', when));
   /** `seconds` of 60 Hz frames; the audio clock moves with the page's only if `audio`. */
   const run = (seconds: number, audio = true) => {
@@ -109,8 +113,8 @@ async function rig(song = scale()) {
       session.frame();
     }
   };
-  const press = (pitch: number) =>
-    session.input({ pitch, time: audio.now(), confidence: 1, source: 'touch' });
+  const press = (pitch: number, source: 'touch' | 'midi' = 'touch') =>
+    session.input({ pitch, time: audio.now(), confidence: 1, source });
   const release = (pitch: number) => session.release(pitch, audio.now());
   return { ctx, session, run, press, release, sounds, now: audio.now };
 }
@@ -183,7 +187,7 @@ describe('an audio interruption during listen or play-along', () => {
 });
 
 describe('sound while the audio is interrupted', () => {
-  it('never stamps a key press or a wait-mode click seconds ahead of the audio clock', async () => {
+  it('hands no key sound, echo or wait-mode click to this device while its sound is held up', async () => {
     const r = await rig();
     r.session.setMetronome(true);
     r.run(1);
@@ -191,9 +195,39 @@ describe('sound while the audio is interrupted', () => {
     r.run(5, false);
     r.sounds.length = 0;
     r.press(60);
+    r.press(62, 'midi');
     r.run(1, false);
+    r.ctx.state = 'suspended';
+    r.press(64);
+    r.run(1, false);
+    // Nobody hears them, and queued they would all sound at once when the sound comes back.
+    expect(r.sounds).toEqual([]);
+    // The notes are still judged.
+    expect(r.session.wait.index).toBe(3);
+  });
+
+  it('goes on from the moment sound comes back, with nothing kept from the silence', async () => {
+    const r = await rig();
+    r.session.setMetronome(true);
+    r.run(1);
+    r.ctx.state = 'interrupted';
+    r.run(5, false);
+    r.press(60);
+    r.run(1, false);
+    r.sounds.length = 0;
+    r.ctx.state = 'running';
+    const back = r.ctx.currentTime;
+    r.run(1);
+    r.press(62);
     expect(r.sounds.length).toBeGreaterThan(0);
-    for (const s of r.sounds) expect(Math.abs(s.when - s.at)).toBeLessThanOrEqual(0.1);
+    // Each sound is due now, or a click within the usual 0.3 s it is scheduled ahead.
+    for (const s of r.sounds) expect(s.when - s.at).toBeGreaterThanOrEqual(-0.05);
+    for (const s of r.sounds)
+      expect(s.when - s.at).toBeLessThanOrEqual(s.kind === 'click' ? 0.31 : 0.05);
+    // The steady click starts afresh: at 120 bpm no more than one in its first quarter second.
+    expect(r.sounds.filter((s) => s.kind === 'click' && s.when < back + 0.25).length).toBeLessThan(
+      2,
+    );
   });
 });
 
