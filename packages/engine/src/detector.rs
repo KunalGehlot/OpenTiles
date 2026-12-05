@@ -536,7 +536,7 @@ fn push_wrong(list: &mut [(u8, f32, f32)], n: &mut usize, pitch: u8, score: f32,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::synth::{render, SynthNote, SynthOptions};
+    use crate::synth::{random_passage, render, PassageOptions, Rng, SynthNote, SynthOptions};
 
     fn note(pitch: u8, onset_s: f32) -> SynthNote {
         SynthNote {
@@ -637,13 +637,51 @@ mod tests {
             d.process(chunk);
             events.extend_from_slice(d.events());
         }
+        // The E4 onset must be seen and C4 tested there; otherwise "nothing accepted" would also
+        // hold for a detector that heard nothing.
+        let near_e4 = |e: &&Event| (e.time - 0.6).abs() < 0.03;
+        assert!(
+            events
+                .iter()
+                .filter(near_e4)
+                .any(|e| e.kind == EventKind::Onset),
+            "no onset at the E4: {events:?}"
+        );
+        assert!(
+            events
+                .iter()
+                .filter(near_e4)
+                .any(|e| e.kind == EventKind::Rejected && e.pitch == 60),
+            "C4 was not tested at the E4 onset: {events:?}"
+        );
         assert!(accepted(&events).is_empty());
     }
 
     #[test]
     fn processing_does_not_allocate_events_beyond_capacity() {
-        let d = Detector::new(44100.0);
+        // A dense passage with sixteen pitches expected, fed in one call, produces far more than
+        // MAX_EVENTS events (an onset plus sixteen decisions per chord, plus wrong notes): the
+        // extra ones are dropped and counted, and the buffer is never grown.
+        let mut rng = Rng::new(9);
+        let (notes, length) = random_passage(&mut rng, &PassageOptions::default());
+        let audio = render(&notes, length, &SynthOptions::default());
+        let mut d = Detector::new(48000.0);
+        d.set_expected(&(60..76).collect::<Vec<u8>>());
+        let buffer = d.events.as_ptr();
+        d.process(&audio);
+        assert_eq!(d.events().len(), MAX_EVENTS);
+        assert!(d.dropped_events() > 0, "the passage did not overflow");
         assert_eq!(d.events.capacity(), MAX_EVENTS);
+        assert_eq!(
+            d.events.as_ptr(),
+            buffer,
+            "the event buffer was reallocated"
+        );
+    }
+
+    #[test]
+    fn frame_sizes_follow_the_sample_rate() {
+        let d = Detector::new(44100.0);
         assert!(d.config().frame == 2048 && d.config().bass_frame == 4096);
     }
 }
