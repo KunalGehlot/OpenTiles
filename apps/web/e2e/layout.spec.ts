@@ -589,3 +589,85 @@ for (const size of [
     });
   }
 }
+
+// ---- A score written from a MIDI file (P5-13) keeps the same room (P5-09) ----
+
+/** A two-hand MIDI file (CC0, made here): four bars of quarter notes over half notes. */
+function twoHandMidi(): Buffer {
+  const notes: { pitch: number; at: number; length: number }[] = [];
+  for (let bar = 0; bar < 4; bar += 1) {
+    for (let beat = 0; beat < 4; beat += 1)
+      notes.push({ pitch: 72 + ((bar * 4 + beat) % 8), at: (bar * 4 + beat) * 480, length: 480 });
+    for (const half of [0, 2])
+      notes.push({ pitch: 48 - bar, at: (bar * 4 + half) * 480, length: 960 });
+  }
+  const timed = notes
+    .flatMap((n) => [
+      { at: n.at, bytes: [0x90, n.pitch, 80] },
+      { at: n.at + n.length, bytes: [0x80, n.pitch, 0] },
+    ])
+    .sort((a, b) => a.at - b.at || a.bytes[0]! - b.bytes[0]!);
+  const events: number[] = [];
+  let now = 0;
+  for (const e of timed) {
+    let delta = e.at - now;
+    now = e.at;
+    const vlq = [delta & 0x7f];
+    while ((delta >>= 7) > 0) vlq.unshift((delta & 0x7f) | 0x80);
+    events.push(...vlq, ...e.bytes);
+  }
+  events.push(0, 0xff, 0x2f, 0);
+  const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xe0];
+  const len = events.length;
+  return Buffer.from([
+    ...header,
+    0x4d,
+    0x54,
+    0x72,
+    0x6b,
+    0,
+    0,
+    (len >> 8) & 0xff,
+    len & 0xff,
+    ...events,
+  ]);
+}
+
+for (const size of [
+  { width: 1180, height: 521 },
+  { width: 375, height: 600 },
+  { width: 320, height: 744 },
+]) {
+  const label = `${size.width}×${size.height}`;
+  test(`a score written from a MIDI file keeps its room at ${label}, crowded (P5-09)`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.goto('./#/settings');
+    await page.getByLabel(/Large print/).check();
+    await page.goto('./#/library');
+    await page.getByRole('button', { name: 'Import a file…' }).click();
+    await page.getByRole('checkbox').check();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await (
+      await chooser
+    ).setFiles({ name: 'two hands.mid', mimeType: 'audio/midi', buffer: twoHandMidi() });
+    await page.getByRole('button', { name: 'Save to my library' }).click();
+    await expect(page).toHaveURL(/#\/practice\/library\//, { timeout: 15_000 });
+    await expect(page.locator('canvas')).toBeVisible();
+    await page.addStyleTag({ content: INSETS });
+    await page.setViewportSize(size);
+    const softly = expect.configure({ soft: true });
+    for (const tab of ['Score', 'Sheet'] as const) {
+      await showTab(page, tab);
+      await expect(page.locator('.ot-score-note')).toBeVisible();
+      await softly
+        .poll(() => layoutProblems(page, { tab, scroll: true, largePrint: true }), {
+          message: `${label} MIDI ${tab}`,
+          timeout: 5_000,
+        })
+        .toEqual([]);
+    }
+  });
+}
