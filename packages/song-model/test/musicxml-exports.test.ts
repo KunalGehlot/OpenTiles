@@ -220,8 +220,8 @@ describe('MusicXML divisions', () => {
               attributes: attrs({ divisions: 8 }),
               content:
                 q('D', 5, { duration: 16 }) +
-                '<backup><duration>16</duration></backup>' +
-                '<forward><duration>8</duration></forward>' +
+                '<backup><duration>12</duration></backup>' +
+                '<forward><duration>4</duration></forward>' +
                 q('D', 3, { duration: 8, voice: 2 }),
             },
           ],
@@ -343,5 +343,37 @@ describe('MusicXML cue and grace notes', () => {
       [60, 0],
       [62, 1],
     ]);
+  });
+});
+
+describe('MusicXML repeats and jumps', () => {
+  it('plays a section as often as its backward repeat says', () => {
+    const song = parse(
+      score([
+        [
+          {
+            attributes: attrs({ divisions: 1, beats: 1 }),
+            left: '<repeat direction="forward"/>',
+            content: q('C'),
+          },
+          { right: '<repeat direction="backward" times="3"/>', content: q('D') },
+          { content: q('E') },
+        ],
+      ]),
+    );
+    expect(song.notes.map((n) => n.pitch)).toEqual([60, 62, 60, 62, 60, 62, 64]);
+  });
+
+  it('warns that D.C. and D.S. jumps are played straight through', () => {
+    const song = parse(
+      score([
+        [
+          { attributes: attrs({ divisions: 1, beats: 1 }), content: tempo(60) + q('C') },
+          { content: q('D') + '<sound dacapo="yes"/>' },
+        ],
+      ]),
+    );
+    expect(song.notes.map((n) => n.pitch)).toEqual([60, 62]);
+    expect(song.warnings).toEqual([expect.stringMatching(/D\.C\., D\.S\./)]);
   });
 });
