@@ -327,6 +327,36 @@ describe('steady clock', () => {
     expect(Math.abs((seen.at(-1) ?? 0) - audio)).toBeLessThan(0.02);
   });
 
+  it('holds still while the audio clock stands still, then goes on without a step back', async () => {
+    // iPadOS interrupted the sound, or a route change stalled it, with a run on screen: the picture
+    // waits with the sound rather than running ahead and snapping back several times a second.
+    const { steadyClock } = await import('../src/views/session');
+    let perf = 0;
+    let audio = 1;
+    const clock = steadyClock(
+      () => audio,
+      () => perf,
+    );
+    const seen: number[] = [];
+    const frames = (n: number, moving: boolean) => {
+      for (let i = 0; i < n; i++) {
+        perf += 1 / 60;
+        if (moving) audio += 1 / 60;
+        seen.push(clock());
+      }
+    };
+    frames(60, true);
+    const frozenAt = audio;
+    frames(60, false);
+    const whileFrozen = seen.slice(60);
+    frames(60, true);
+    const steps = seen.slice(1).map((t, i) => t - (seen[i] ?? 0));
+    for (const step of steps) expect(step).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...whileFrozen)).toBeLessThan(frozenAt + 0.2);
+    // And it catches up with the sound again.
+    expect(Math.abs((seen.at(-1) ?? 0) - audio)).toBeLessThan(0.02);
+  });
+
   it('jumps to the audio clock when it moves far (a pause, or the clock being swapped)', async () => {
     const { steadyClock } = await import('../src/views/session');
     let perf = 0;

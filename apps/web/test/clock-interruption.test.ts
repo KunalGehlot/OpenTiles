@@ -244,6 +244,20 @@ describe('key glows while the audio clock stands still', () => {
     expect(r.session.wait.index).toBe(1);
   });
 
+  it('does not judge a play-along hold long for a dropout the run waited through', async () => {
+    const r = await rig();
+    r.session.setMode('play-along');
+    r.session.start();
+    r.run(2.5); // the lead-in, then beats 0 and 1: E4 (beat 2) is due now
+    r.press(64);
+    r.run(0.8, false); // a route change stalls the audio clock, state still running
+    r.run(0.4);
+    r.release(64);
+    r.run(0.2);
+    expect(r.session.holdStats.long).toBe(0);
+    expect(r.session.holdStats.good).toBe(1);
+  });
+
   it('judges a hold by how long the key was down, even while the audio clock is frozen', async () => {
     const r = await rig(scale(1));
     r.run(1);

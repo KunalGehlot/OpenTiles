@@ -115,6 +115,10 @@ export interface LoopRunReport extends LoopRunOutcome {
   seconds: number;
 }
 
+/** How long the audio clock may stand still before the steady clock holds the picture (s): longer than
+ * a Bluetooth buffer step, shorter than the 0.08 s it would otherwise run ahead before snapping back. */
+const STEADY_HOLD = 0.075;
+
 /**
  * A clock for drawing. `AudioContext.currentTime` advances in steps of a whole audio buffer (several
  * milliseconds, more on Bluetooth and Safari), so a frame that reads it sees uneven jumps and the
@@ -129,6 +133,10 @@ export function steadyClock(
   let anchorPerf = 0;
   let last = -Infinity;
   let ready = false;
+  /** The audio clock's last value, when it took it (page s), and whether the picture is held. */
+  let seenReal = Number.NaN;
+  let seenSince = 0;
+  let holding = false;
   return () => {
     const r = real();
     const p = perf();
@@ -136,6 +144,23 @@ export function steadyClock(
       anchorReal = r;
       anchorPerf = p;
       ready = true;
+    }
+    if (r !== seenReal) {
+      seenReal = r;
+      seenSince = p;
+      if (holding) {
+        // The sound goes on: start again from it, without stepping back from the held picture.
+        holding = false;
+        anchorReal = r;
+        anchorPerf = p;
+        last = Math.max(last, r);
+        return last;
+      }
+    } else if (p - seenSince > STEADY_HOLD && Number.isFinite(last)) {
+      // The audio clock stands still (iPadOS interrupted the sound, or a route change stalled it):
+      // the picture waits with it instead of running ahead and snapping back again and again.
+      holding = true;
+      return last;
     }
     const predicted = anchorReal + (p - anchorPerf);
     const error = r - predicted;
@@ -1044,7 +1069,7 @@ export class PracticeSession {
     const hold = this.holds.get(pitch);
     if (!hold || hold.end !== undefined) return;
     hold.end = Math.max(hold.start, time);
-    const held = hold.end - hold.start + this.stoodSince(hold);
+    const held = hold.end - hold.start + this.stoodFor(hold);
     if (hold.judgement) return;
     let j = judgeHold(hold.length, held);
     // In wait mode the learner sets the pace; holding on while finding the next note is fine.
@@ -1089,8 +1114,13 @@ export class PracticeSession {
     this.holdStood.set(hold, this.stood);
   }
 
-  /** How long the practice clock has stood still while `hold` was down (s). */
-  private stoodSince(hold: Hold): number {
+  /**
+   * How long the practice clock has stood still while `hold` was down (s), counted in wait mode
+   * only: there the learner holds the key in their own time, while a listen or play-along run
+   * waited for the sound, so its notes did not move on either.
+   */
+  private stoodFor(hold: Hold): number {
+    if (this.mode !== 'wait') return 0;
     return this.stood - (this.holdStood.get(hold) ?? this.stood);
   }
 
@@ -1110,7 +1140,7 @@ export class PracticeSession {
         continue;
       }
       if (hold.judgement) continue;
-      const held = t - hold.start + this.stoodSince(hold);
+      const held = t - hold.start + this.stoodFor(hold);
       if (this.mode === 'wait') {
         if (held >= hold.length) this.judgeHoldAs(hold, 'good', t);
       } else if (held > holdOverdueAfter(hold.length)) {
