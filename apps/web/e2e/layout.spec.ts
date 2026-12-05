@@ -671,3 +671,78 @@ for (const size of [
     }
   });
 }
+
+// ---- The end-of-run summary on short windows (P5-09) ----
+//
+// The summary used to sit inside the falling-notes strip, which beside a score is 150–230 px tall:
+// it had to be scrolled to be read. On a short window, or with a score on screen, it now covers
+// the practice screen and is read whole.
+
+async function finishARun(page: Page): Promise<void> {
+  await page.goto('./#/library');
+  await page.getByRole('button', { name: 'Import a file…' }).click();
+  await page.getByRole('checkbox').check();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: 'tune.abc',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('X:1\nT:Summary Tune\nL:1/4\nQ:1/4=90\nK:C\nCDEF|\n', 'utf8'),
+  });
+  await page.getByRole('button', { name: 'Save to my library' }).click();
+  await expect(page).toHaveURL(/#\/practice\/library\//, { timeout: 15_000 });
+  await practiceReady(page);
+}
+
+for (const size of [
+  { width: 1180, height: 521 },
+  { width: 375, height: 600 },
+]) {
+  for (const view of ['Falling notes', 'Score', 'Sheet'] as const) {
+    const label = `${size.width}×${size.height}, ${view}`;
+    test(`the summary after a run can be read and used at ${label} (P5-09)`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await finishARun(page);
+      await page.addStyleTag({ content: INSETS });
+      await page.setViewportSize(size);
+      if (view !== 'Falling notes') await showTab(page, view);
+      await practiceReady(page);
+      // A s d f are C D E F on the computer keyboard; held a moment, so the run is recorded.
+      for (const key of ['a', 's', 'd', 'f']) {
+        await page.keyboard.down(key);
+        await page.waitForTimeout(300);
+        await page.keyboard.up(key);
+      }
+      await expect(page.getByRole('heading', { name: 'Well played!' })).toBeVisible();
+      const panel = page.locator('.overlay .summary');
+      // Read whole: most of the window, or all of the summary if it is shorter.
+      const room = await panel.evaluate((p) => {
+        const r = p.getBoundingClientRect();
+        const shown = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
+        return { shown: Math.round(shown), content: p.scrollHeight, window: window.innerHeight };
+      });
+      expect(
+        room.shown,
+        `summary shows ${room.shown} px of ${room.content} px`,
+      ).toBeGreaterThanOrEqual(Math.min(room.content, Math.round(room.window * 0.6)));
+      const listen = page
+        .getByRole('group', { name: 'Listen to your performance' })
+        .getByRole('button', { name: 'Listen', exact: true });
+      for (const button of [page.getByRole('button', { name: 'Play again' }), listen]) {
+        await button.scrollIntoViewIfNeeded();
+        await expect(button).toBeInViewport({ ratio: 1 });
+        await button.click({ trial: true, timeout: 3_000 });
+      }
+      await listen.click();
+      await expect(
+        page
+          .getByRole('group', { name: 'Listen to your performance' })
+          .getByRole('button', { name: 'Stop', exact: true }),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Play again' }).click();
+      await expect(page.getByRole('heading', { name: 'Well played!' })).toHaveCount(0);
+    });
+  }
+}

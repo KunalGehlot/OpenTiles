@@ -656,6 +656,23 @@ html[data-reduced-motion] .countdown__number {
   z-index: 2;
 }
 
+/* The end-of-run summary on a short window (P5-09). Beside a score the strip above the keyboard is
+   150–230 px tall there, and the falling notes alone are not much taller: the summary had to be
+   scrolled inside it to be read. On a window at most 800 px tall it covers the whole practice
+   screen instead, the bars too, and scrolls only if the window cannot hold it; its own buttons
+   (Play again, another piece) are the way on from it. A taller window keeps it over the falling
+   notes, so the hardest bars marked on the score (P1-24) stay in view. */
+@media (max-height: 800px) {
+  .practice-canvas-wrap > .overlay:has(> .summary) {
+    position: fixed;
+    z-index: 15;
+    padding: max(var(--space-4), env(safe-area-inset-top))
+      max(var(--space-4), env(safe-area-inset-right))
+      max(var(--space-4), env(safe-area-inset-bottom))
+      max(var(--space-4), env(safe-area-inset-left));
+  }
+}
+
 .session-message {
   padding: var(--space-5) var(--space-4);
 }
