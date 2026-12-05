@@ -7,10 +7,12 @@ import type { Page } from '@playwright/test';
 declare global {
   interface Window {
     __audio: { interrupt(): void; resume(): void };
+    __midi: { press(pitch: number): void; unplug(): void };
   }
 }
 
-test.beforeEach(async ({ page }) => {
+/** Wraps the browser's AudioContext so the test decides its state and its clock. */
+async function controlAudio(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const Native = window.AudioContext;
     // The clock runs on the page's clock (so it moves even where headless audio would not),
@@ -50,8 +52,17 @@ test.beforeEach(async ({ page }) => {
       },
     };
   });
+}
+
+async function openDrill(page: Page): Promise<void> {
   await page.goto('./#/practice/drill/treble.0.1.notes.1.123');
   await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
+  // The keys are wired once the screen says it is ready.
+  await expect(page.locator('.practice-canvas-wrap[data-ready]')).toBeAttached();
+}
+
+test.beforeEach(async ({ page }) => {
+  await controlAudio(page);
 });
 
 /** The keyboard's bottom row (canvas pixels, RGBA): the white keys' fronts, below the black keys. */
@@ -96,6 +107,7 @@ async function playAndRelease(page: Page, base: number[], code: string): Promise
 }
 
 test('a played key goes dark while iPadOS interrupts the sound, and after', async ({ page }) => {
+  await openDrill(page);
   const base = await keyRow(page);
   expect(base.length).toBeGreaterThan(0);
   // The first key starts the sound.
@@ -107,6 +119,7 @@ test('a played key goes dark while iPadOS interrupts the sound, and after', asyn
 });
 
 test('a key held while the page is hidden goes dark', async ({ page }) => {
+  await openDrill(page);
   const base = await keyRow(page);
   await playAndRelease(page, base, 'KeyF');
   await page.keyboard.down('KeyS');
@@ -123,4 +136,71 @@ test('a key held while the page is hidden goes dark', async ({ page }) => {
   });
   await expect.poll(() => litPixels(page, base), { timeout: 1000, intervals: [50] }).toBe(0);
   await page.keyboard.up('KeyS');
+});
+
+test('a key held on an unplugged MIDI keyboard goes dark; one held on the computer stays', async ({
+  page,
+}) => {
+  // A Web MIDI keyboard, allowed already, that the browser keeps listed once unplugged (Chrome and
+  // Firefox may), only marked disconnected. Every browser gets it, so WebKit runs the screen's side.
+  await page.addInitScript(() => {
+    const access = new EventTarget() as EventTarget & {
+      inputs: Map<string, unknown>;
+      outputs: Map<string, unknown>;
+    };
+    const port = Object.assign(new EventTarget(), {
+      id: 'in-1',
+      name: 'Digital Piano',
+      type: 'input',
+      state: 'connected',
+      connection: 'open',
+      open: async () => port,
+    });
+    access.inputs = new Map([['in-1', port]]);
+    access.outputs = new Map();
+    Object.defineProperty(navigator, 'requestMIDIAccess', {
+      value: async () => access,
+      configurable: true,
+    });
+    const query = navigator.permissions?.query?.bind(navigator.permissions);
+    Object.defineProperty(navigator, 'permissions', {
+      value: {
+        query: async (d: { name: string }) =>
+          d.name === 'midi' ? { state: 'granted' } : query?.(d as PermissionDescriptor),
+      },
+      configurable: true,
+    });
+    window.__midi = {
+      press(pitch) {
+        const e = Object.assign(new Event('midimessage'), {
+          data: new Uint8Array([0x90, pitch, 100]),
+        });
+        port.dispatchEvent(e);
+      },
+      unplug() {
+        port.state = 'disconnected';
+        access.dispatchEvent(new Event('statechange'));
+      },
+    };
+  });
+  await openDrill(page);
+  await expect(page.getByText('Digital Piano').first()).toBeAttached({ timeout: 5000 });
+  const base = await keyRow(page);
+  // F4 held on the computer: once its flash is over, what stays lit is the held key alone.
+  await page.keyboard.down('KeyF');
+  await page.waitForTimeout(1200);
+  const computer = await litPixels(page, base);
+  expect(computer).toBeGreaterThan(5);
+  // A4 held on the keyboard as well.
+  await page.evaluate(() => window.__midi.press(69));
+  await page.waitForTimeout(1200);
+  expect(await litPixels(page, base)).toBeGreaterThan(computer + 5);
+  // Unplugged with A4 down: no note-off will come, and A4 goes dark; F4 stays lit.
+  await page.evaluate(() => window.__midi.unplug());
+  await expect
+    .poll(() => litPixels(page, base), { timeout: 1500, intervals: [50] })
+    .toBeLessThanOrEqual(computer + 2);
+  expect(await litPixels(page, base)).toBeGreaterThan(5);
+  await page.keyboard.up('KeyF');
+  await expect.poll(() => litPixels(page, base), { timeout: 1000, intervals: [50] }).toBe(0);
 });

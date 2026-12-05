@@ -641,6 +641,31 @@ html[data-reduced-motion] .countdown__number {
   color: var(--muted);
 }
 
+/* Sound held up by the device (P5-09): a quiet line over the top of the falling notes, never in
+   the way of a tap and never moving the keyboard. */
+/* Spans the width and centres the line, so a long translation wraps only at the edges. */
+.sound-paused {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-3);
+  right: var(--space-3);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.sound-paused__text {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: var(--shadow-2);
+  font-size: var(--text-sm);
+  text-align: center;
+  color: var(--text);
+}
+
 .overlay .panel {
   width: 100%;
   max-width: 28.75rem;

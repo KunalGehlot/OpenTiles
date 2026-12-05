@@ -243,7 +243,14 @@ clock has stood still for 75 ms instead of running ahead and snapping back, and 
 times at the one switch from the page's clock to the audio clock (`clockSwitches()`), however small the step
 back: on a page opened a moment ago the page's clock itself reads under half a second. Keys whose release can never
 arrive are let go: on a hidden page or `pagehide` (fingers, computer keys and MIDI keys alike), on window blur
-(computer keys), when a MIDI keyboard is swapped or disappears, and when a pointer loses its capture.
+(computer keys), when a pointer loses its capture, and when a MIDI keyboard is swapped (its keys only,
+`PracticeSession.releaseFrom`) or goes away. A keyboard that goes away is told by port id, not name, and
+a port the browser keeps listed as `disconnected` counts as gone; Web MIDI lets go of the keys held on
+that port alone, CoreMIDI (whose notes name no source) of every MIDI key still down (`onKeysLost`).
+While sound had run and the device holds it up (`soundPaused()`), this device's instrument is handed
+nothing (`whileSoundRuns`) and the session drops its clicks, so taps, echoes and clicks do not queue
+up and sound together when it comes back; the notes are still judged, and a keyboard's own sound
+plays on. The practice screen says so in a quiet line until the context runs again.
 
 ## Design system
 
@@ -403,9 +410,16 @@ real devices in the device lab before a release.
   `apps/web/src/audio/context.ts`, P1-18). The practice screen tries on the first tap, click or
   key anywhere on it. One narrow exception (P6-19): a MIDI keyboard that connects by itself starts
   sound when the page has been used before (`navigator.userActivation.hasBeenActive`), and only
-  where Web MIDI exists, so never in Safari or the iPad app. A keyboard's own sound (MIDI out)
-  needs no `AudioContext` at all. After an iPadOS interruption `audioStarted()` is false until the
-  context runs again, so the next tap or key resumes it; becoming visible again resumes nothing.
+  where Web MIDI exists, so never in Safari or the iPad app; with the same condition a Web MIDI key
+  resumes sound the browser held up. A keyboard's own sound (MIDI out) needs no `AudioContext` at
+  all. After an iPadOS interruption `audioStarted()` is false until the context runs again, so the
+  next tap or key resumes it; becoming visible again resumes nothing, and the screen shows "Sound
+  paused by the device" meanwhile. One app-only exception (P5-09): in the iPad app a key on the MIDI
+  keyboard (CoreMIDI) resumes sound that iPadOS held up, so a learner on the keyboard alone gets
+  sound and a moving practice clock back without touching the screen. Its web view needs no user
+  action for audio (Capacitor's `CAPBridgeViewController` sets
+  `mediaTypesRequiringUserActionForPlayback = []`); Safari has no MIDI, so the rule there is
+  unchanged (`midiKeyMayResumeSound`).
   Left: a visible "Tap to start" state while audio is still locked.
 - [x] Request the microphone with `echoCancellation: false`, `noiseSuppression: false`,
       `autoGainControl: false` (`packages/engine/js/mic-detector.ts`).

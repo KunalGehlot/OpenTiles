@@ -57,12 +57,17 @@ export class NativeMidiInput implements MidiKeyboardInput {
   readonly source = 'native-midi' as const;
   onNote: (event: NoteEvent) => void = () => {};
   onRelease: (pitch: number, time: number) => void = () => {};
+  onKeysLost: (pitches: number[], time: number) => void = (pitches, time) => {
+    for (const pitch of pitches) this.onRelease(pitch, time);
+  };
   onDevicesChanged: (names: string[]) => void = () => {};
   /** The outputs (CoreMIDI destinations) came or went (P6-12). */
   onOutputsChanged: (names: string[]) => void = () => {};
   private plugin: CoreMidiPlugin | null = null;
   private handles: ListenerHandle[] = [];
   private sources: NativeSource[] = [];
+  /** Keys down on any keyboard: CoreMIDI notes do not say which source they came from. */
+  private readonly down = new Set<number>();
   private destinations: NativeSource[] = [];
   /** Messages for the keyboard, sent over the bridge together at the end of the current task. */
   private pending: { destination: number; data: number[]; time?: number }[] = [];
@@ -210,14 +215,25 @@ export class NativeMidiInput implements MidiKeyboardInput {
     const time = audioTimeOf(eventLocal, localNow, this.audioNow());
     if (on) {
       const velocity = note.velocity > 0 ? note.velocity : undefined;
+      this.down.add(note.pitch);
       this.onNote({ pitch: note.pitch, time, velocity, confidence: 1, source: 'native-midi' });
     } else {
+      this.down.delete(note.pitch);
       this.onRelease(note.pitch, time);
     }
   }
 
   private setSources(payload: unknown): void {
+    const before = this.sources;
     this.sources = parseNativeSources(payload);
+    // A keyboard unplugged or switched off with keys down sends no note-offs. Its notes carry no
+    // source, so every key still down here is let go; one held on the screen stays down.
+    const here = new Set(this.sources.map((s) => s.id));
+    if (this.down.size > 0 && before.some((s) => !here.has(s.id))) {
+      const lost = [...this.down];
+      this.down.clear();
+      this.onKeysLost(lost, this.audioNow());
+    }
     this.onDevicesChanged(this.deviceNames);
   }
 

@@ -279,6 +279,12 @@ export class PracticeSession {
   /** True when the app's notes can be heard: sound on this device has started, or a keyboard plays. */
   soundReady: () => boolean = () => true;
   /**
+   * True while this device's sound had started and is held up (iPadOS interrupted or suspended
+   * it, `soundPaused()`). Clicks, which always sound on this device, are dropped meanwhile instead
+   * of queuing up to sound together when it comes back (P5-09); the notes played are still judged.
+   */
+  soundHeld: () => boolean = () => false;
+  /**
    * How much the screen gives away (P5-05): falling notes and the keys to press (`full`), the keys
    * only (`keys`), or nothing but the score (`none`, for sight-reading drills).
    */
@@ -313,6 +319,8 @@ export class PracticeSession {
    */
   midiEcho: Instrument | null = null;
   private echoVoices = new Map<number, Voice>();
+  /** Where each key still down came from, so one input's keys can be let go alone. */
+  private readonly keySources = new Map<number, InputSource>();
 
   steps: Step[] = [];
   wait: WaitMode;
@@ -521,6 +529,7 @@ export class PracticeSession {
   }
 
   private click(when: number, accent: boolean): void {
+    if (this.soundHeld()) return;
     if (this.clickOut) this.clickOut(when, accent);
     else this.synth?.click(when, accent);
   }
@@ -973,6 +982,7 @@ export class PracticeSession {
     }
     if (!this.startedAt) this.startedAt = t;
     if (!this.runStartedAt) this.runStartedAt = t;
+    this.keySources.set(e.pitch, e.source);
     const setKey = (state: KeyState) => {
       // Microphone inputs report onsets without note-off releases, so never keep them in `keys`.
       if (e.source !== 'microphone') this.keys.set(e.pitch, state);
@@ -1063,6 +1073,7 @@ export class PracticeSession {
   /** A key came up; `time` is the input's own time for it (practice clock). */
   release(pitch: number, time = this.time()): void {
     this.keys.delete(pitch);
+    this.keySources.delete(pitch);
     this.recorder.noteOff(pitch, time);
     this.echoVoices.get(pitch)?.stop();
     this.echoVoices.delete(pitch);
@@ -1087,6 +1098,17 @@ export class PracticeSession {
     for (const [pitch, hold] of this.holds) if (hold.end === undefined) down.add(pitch);
     for (const pitch of this.echoVoices.keys()) down.add(pitch);
     for (const pitch of down) this.release(pitch, time);
+  }
+
+  /**
+   * Lets go of the keys last struck from `sources` only, as if each came up at `time`: a MIDI
+   * keyboard swapped for another takes its keys with it, while keys held on the screen or the
+   * computer stay down.
+   */
+  releaseFrom(sources: readonly InputSource[], time = this.time()): void {
+    const from = new Set(sources);
+    const down = [...this.keySources].filter(([, source]) => from.has(source));
+    for (const [pitch] of down) this.release(pitch, time);
   }
 
   /** Key presses count for the run's recording while the run is on. */
@@ -1517,7 +1539,8 @@ export class PracticeSession {
   /** The steady click in wait mode: it keeps time at the practice tempo, whatever is played. */
   private runWaitClick(t: number): void {
     const audible = this.clickOut !== null || this.synth !== null;
-    if (!this.metronome || !audible || (this.wait.finished && !this.loop)) {
+    // While the sound is held up the click starts afresh once it is back, rather than catching up.
+    if (!this.metronome || !audible || this.soundHeld() || (this.wait.finished && !this.loop)) {
       this.waitClick = null;
       return;
     }
