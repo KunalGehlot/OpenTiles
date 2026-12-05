@@ -177,7 +177,7 @@ fn play_along_mode_is_stricter() {
         play.correct.rate()
     );
     // Measured 2026-12-05: 0.21 % (2/948). With play-along `accept` at 0.34 or at wait mode's
-    // 0.25 this rises to XXX / 1.69 %.
+    // 0.25 this rises to 0.32 % (3/948) / 1.69 %.
     assert!(
         play.wrong.rate() <= 0.006,
         "wrong-note acceptance {}",
