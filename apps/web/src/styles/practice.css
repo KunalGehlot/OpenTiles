@@ -643,12 +643,14 @@ html[data-reduced-motion] .countdown__number {
 
 /* Sound held up by the device (P5-09): a quiet line over the top of the falling notes, never in
    the way of a tap and never moving the keyboard. */
+/* Spans the width and centres the line, so a long translation wraps only at the edges. */
 .sound-paused {
   position: absolute;
   top: var(--space-2);
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: calc(100% - 2 * var(--space-3));
+  left: var(--space-3);
+  right: var(--space-3);
+  display: flex;
+  justify-content: center;
   pointer-events: none;
   z-index: 1;
 }

@@ -1011,6 +1011,13 @@ function PracticeView({
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
+  // WebKit may also let sound run again without a statechange: while the line shows, look again now
+  // and then so it never stays after the sound is back.
+  useEffect(() => {
+    if (!soundHeldUp) return;
+    const timer = window.setInterval(() => setSoundHeldUp(soundPaused()), 1000);
+    return () => window.clearInterval(timer);
+  }, [soundHeldUp]);
 
   // A key on the MIDI keyboard brings back sound the device held up, where that needs no tap: in the
   // iPad app (a learner on the keyboard alone may never touch the screen, and the practice clock

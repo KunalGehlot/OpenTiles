@@ -206,6 +206,19 @@ describe('sound while the audio is interrupted', () => {
     expect(r.session.wait.index).toBe(3);
   });
 
+  it('hands no metronome or count-in click over for a run started while sound is held up', async () => {
+    const r = await rig();
+    r.run(1);
+    r.ctx.state = 'interrupted';
+    r.run(1, false);
+    r.sounds.length = 0;
+    r.session.setMetronome(true);
+    r.session.setMode('play-along');
+    r.session.start();
+    r.run(1, false);
+    expect(r.sounds.filter((s) => s.kind === 'click')).toEqual([]);
+  });
+
   it('goes on from the moment sound comes back, with nothing kept from the silence', async () => {
     const r = await rig();
     r.session.setMetronome(true);

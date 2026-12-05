@@ -2,10 +2,12 @@
 // quiet line, and the line goes once the sound runs again (P5-09). The browser's AudioContext is
 // wrapped so the test decides its state; it fires statechange as a browser does.
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 declare global {
   interface Window {
-    __sound: { interrupt(quietly?: boolean): void; resume(): void };
+    __sound: { resumes: number; interrupt(quietly?: boolean): void; resume(): void };
+    __keyboard: { press(pitch: number): void };
   }
 }
 
@@ -35,6 +37,7 @@ test.beforeEach(async ({ page }) => {
         return ctl.state as AudioContextState;
       }
       override resume(): Promise<void> {
+        window.__sound.resumes += 1;
         // A tap during an interruption resumes nothing; iPadOS ends the interruption.
         if (ctl.state === 'suspended') {
           ctl.state = 'running';
@@ -46,6 +49,7 @@ test.beforeEach(async ({ page }) => {
     }
     window.AudioContext = Controlled;
     window.__sound = {
+      resumes: 0,
       // `quietly`: no statechange, as WebKit sometimes does; the screen checks on coming back.
       interrupt(quietly = false) {
         ctl.state = 'interrupted';
@@ -57,17 +61,21 @@ test.beforeEach(async ({ page }) => {
       },
     };
   });
-  await page.goto('./#/practice/drill/treble.0.1.notes.1.123');
+});
+
+async function open(page: Page, route = './#/practice/drill/treble.0.1.notes.1.123') {
+  await page.goto(route);
   await expect(page.locator('.practice-canvas-wrap[data-ready]')).toBeAttached({
     timeout: 20_000,
   });
-});
+}
 
 const hint = 'Sound paused by the device. Tap to bring it back.';
 
 test('says so while the device holds the sound up, and not before sound started', async ({
   page,
 }) => {
+  await open(page);
   const paused = page.getByTestId('sound-paused');
   // Before the first tap sound is locked, not paused.
   await page.waitForTimeout(300);
@@ -92,6 +100,7 @@ test('says so while the device holds the sound up, and not before sound started'
 test('notices a hold-up on coming back to the page when the context did not say', async ({
   page,
 }) => {
+  await open(page);
   const paused = page.getByTestId('sound-paused');
   await page.keyboard.press('KeyF');
   await page.evaluate(() => window.__sound.interrupt(true));
@@ -107,6 +116,7 @@ test('notices a hold-up on coming back to the page when the context did not say'
 });
 
 test('stays out of the way of the keys', async ({ page }) => {
+  await open(page);
   await page.keyboard.press('KeyF');
   await page.evaluate(() => window.__sound.interrupt());
   const paused = page.getByTestId('sound-paused');
@@ -116,4 +126,51 @@ test('stays out of the way of the keys', async ({ page }) => {
     return { pointerEvents: s.pointerEvents, position: s.position };
   });
   expect(style).toEqual({ pointerEvents: 'none', position: 'absolute' });
+});
+
+test('a piece from the catalogue says when its keys are ready too', async ({ page }) => {
+  await open(page, './#/practice/catalogue/ode-to-joy');
+});
+
+test('a Web MIDI key asks for the sound back once the page has been used', async ({ page }) => {
+  // A Web MIDI keyboard the site may use already (P6-19 connects it by itself).
+  await page.addInitScript(() => {
+    const access = Object.assign(new EventTarget(), {
+      inputs: new Map<string, unknown>(),
+      outputs: new Map<string, unknown>(),
+    });
+    const port = Object.assign(new EventTarget(), {
+      id: 'in-1',
+      name: 'Digital Piano',
+      type: 'input',
+      state: 'connected',
+      connection: 'open',
+      open: async () => port,
+    });
+    access.inputs.set('in-1', port);
+    Object.defineProperty(navigator, 'requestMIDIAccess', {
+      value: async () => access,
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: async () => ({ state: 'granted' }) },
+      configurable: true,
+    });
+    window.__keyboard = {
+      press(pitch) {
+        const data = new Uint8Array([0x90, pitch, 100]);
+        port.dispatchEvent(Object.assign(new Event('midimessage'), { data }));
+      },
+    };
+  });
+  await open(page);
+  // The page is used (a key typed starts the sound), then iPadOS-like hold-up.
+  await page.keyboard.press('KeyF');
+  await page.evaluate(() => window.__sound.interrupt());
+  await expect(page.getByTestId('sound-paused')).toBeVisible();
+  const before = await page.evaluate(() => window.__sound.resumes);
+  await page.evaluate(() => window.__keyboard.press(69));
+  await expect.poll(() => page.evaluate(() => window.__sound.resumes)).toBeGreaterThan(before);
+  await page.evaluate(() => window.__sound.resume());
+  await expect(page.getByTestId('sound-paused')).toHaveCount(0);
 });
