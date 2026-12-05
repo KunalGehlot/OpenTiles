@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { scorePdf } from '../../../packages/sheet/test/fixtures';
 import type { FixtureBar } from '../../../packages/sheet/test/fixtures';
+import { practiceReady } from './practice-helpers';
 
 // Safari checklist (spec §5, PLAN.md P1-27): iPad Split View and Slide Over at ⅓ width, phones,
 // and rotation. Real iPads are still checked by hand before each release.
@@ -542,4 +543,49 @@ for (const size of [
       })
       .toEqual([]);
   });
+}
+
+// ---- The falling-notes view on short windows (P5-09) ----
+//
+// The falling notes used to keep 320 px (200 px at ⅓ width, 150 px at most 520 px tall) whatever
+// the bars took, so a short window with Large print scrolled the page. The canvas now gives way
+// down to a floor of 150 px, which keeps the keyboard playable.
+
+for (const size of [
+  { width: 1180, height: 521 },
+  { width: 375, height: 600 },
+]) {
+  for (const largePrint of [false, true]) {
+    const label = `${size.width}×${size.height}${largePrint ? ', Large print' : ''}`;
+    test(`the falling notes fit the window at ${label} (P5-09)`, async ({ page }) => {
+      if (largePrint) {
+        await page.goto('./#/settings');
+        await page.getByLabel(/Large print/).check();
+      }
+      await page.setViewportSize(size);
+      await openPractice(page);
+      await practiceReady(page);
+      if (largePrint) await expect(page.locator('html')).toHaveAttribute('data-large-print', '');
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const doc = document.documentElement;
+            const wrap = document.querySelector('.practice-canvas-wrap')?.getBoundingClientRect();
+            const problems: string[] = [];
+            if (doc.scrollHeight > window.innerHeight + 1)
+              problems.push(`page scrolls: ${doc.scrollHeight} > ${window.innerHeight}`);
+            if (doc.scrollWidth > window.innerWidth + 1)
+              problems.push(`scrolls sideways: ${doc.scrollWidth} > ${window.innerWidth}`);
+            if (!wrap || wrap.height < 150)
+              problems.push(`canvas ${Math.round(wrap?.height ?? 0)} px < 150 px`);
+            if (wrap && wrap.bottom > window.innerHeight + 1)
+              problems.push(`canvas ends at ${Math.round(wrap.bottom)}, below the window`);
+            return problems;
+          }),
+        )
+        .toEqual([]);
+      // The keys can be played: the highlighted key moves wait mode on.
+      await tapExpectedKey(page);
+    });
+  }
 }

@@ -539,8 +539,11 @@ label.check {
 .practice-canvas-wrap {
   position: relative;
   flex: 1;
-  /* Pixels, not rem: Large print must not take height away from the falling notes. */
-  min-height: 320px;
+  /* Pixels, not rem: Large print must not take height away from the falling notes. Fluid, with a
+     floor that keeps the keyboard playable: on a short window (Large print at 1180×521, a Stage
+     Manager window 375×600 at a third of the width) the bars take most of the height, and a fixed
+     minimum scrolled the page (P5-09). */
+  min-height: clamp(150px, 28vh, 320px);
   /* Keep the bottom keys clear of the home indicator and the sides clear of the notch when
      running as a Home Screen app. */
   margin: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -867,10 +870,6 @@ html[data-left-handed] .bar .popover--start .popover__panel {
   .session-bar .stats {
     gap: var(--space-2);
   }
-
-  .practice-canvas-wrap {
-    min-height: 200px;
-  }
 }
 
 @media (max-width: 520px) {
@@ -916,10 +915,6 @@ html[data-left-handed] .bar .popover--start .popover__panel {
 }
 
 @media (max-height: 520px) {
-  .practice-canvas-wrap {
-    min-height: 150px;
-  }
-
   /* A short landscape window keeps its height for the notes. */
   .overview {
     display: none;
