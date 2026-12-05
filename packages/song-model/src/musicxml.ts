@@ -290,8 +290,14 @@ export function parseMusicXml(xml: string, options: MusicXmlOptions = {}): Song 
             break;
           case 'direction': {
             const bpm = parseTempo(el);
-            if (bpm !== undefined) raw.tempos.push({ posBeats: pos, bpm });
-            const offset = (num(child(el, 'offset')) ?? 0) / divisions;
+            const offsetEl = child(el, 'offset');
+            const offset = (num(offsetEl) ?? 0) / divisions;
+            // MusicXML 4.0: an offset moves the sound only when it says sound="yes"; otherwise it
+            // is a notation shift and the tempo takes effect where the direction stands.
+            if (bpm !== undefined) {
+              const shift = offsetEl?.getAttribute('sound') === 'yes' ? offset : 0;
+              raw.tempos.push({ posBeats: Math.max(0, pos + shift), bpm });
+            }
             for (const p of parsePedals(el))
               raw.pedals.push({ posBeats: Math.max(0, pos + offset), ...p });
             const staff = num(child(el, 'staff'));

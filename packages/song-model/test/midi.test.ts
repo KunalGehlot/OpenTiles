@@ -276,6 +276,30 @@ describe('MIDI parser on real-file structures', () => {
     ]);
   });
 
+  it('does not carry running status across a meta or sysex event', () => {
+    // C on and off, a text meta event, then a data pair with no status byte: malformed, because
+    // meta and sysex events cancel running status. The track stops there; earlier notes stay.
+    const bytes = [
+      0x00, 0x90, 60, 80, 0x60, 0x80, 60, 0, 0x00, 0xff, 0x01, 0x01, 0x78, 0x00, 62, 80, 0x00, 0x80,
+      62, 0,
+    ];
+    const file = parseMidiFile(midiFile([[...bytes, 0x00, 0xff, 0x2f, 0x00]]));
+    expect(file.notes.map((n) => n.pitch)).toEqual([60]);
+    expect(file.warnings?.join(' ')).toMatch(/running status/);
+    const sysex = [0x00, 0x90, 60, 80, 0x60, 0x80, 60, 0, 0x00, 0xf0, 0x01, 0xf7, 0x00, 62, 80];
+    const f2 = parseMidiFile(midiFile([[...sysex, 0x00, 0xff, 0x2f, 0x00]]));
+    expect(f2.notes.map((n) => n.pitch)).toEqual([60]);
+    // Other tracks of the file still play.
+    const good = midiTrack([noteOn(0, 72), noteOff(PPQ, 72)]);
+    const f3 = parseMidiFile(midiFile([[...bytes, 0x00, 0xff, 0x2f, 0x00], good]));
+    expect(f3.notes.map((n) => n.pitch).sort()).toEqual([60, 72]);
+    // A status byte after the meta event is fine, and so is running status within a run of notes.
+    const ok = [0x00, 0x90, 60, 80, 0x00, 0xff, 0x01, 0x01, 0x78, 0x00, 0x90, 62, 80, 0x60, 62, 0];
+    const f4 = parseMidiFile(midiFile([[...ok, 0x00, 0xff, 0x2f, 0x00]]));
+    expect(f4.notes).toHaveLength(2);
+    expect(f4.warnings ?? []).toEqual([]);
+  });
+
   it('pairs overlapping strikes of one key first in, first out', () => {
     // A re-strike before the release: the first release ends the first strike.
     const track = midiTrack([
