@@ -48,12 +48,12 @@ final class AppUITests: XCTestCase {
         XCTAssertEqual(row.lit.count, 2, "Step 1 lights C3 and E4: \(row)")
 
         tapKey(on: keyboard, at: row.unlitKey)
-        expectText(in: web, containing: "✗ 1")
+        expectText(in: web, containing: "1 wrong")
         XCTAssertTrue(text(in: web, containing: "Step 1/").exists, "A wrong key moved wait mode on")
 
         for x in row.lit { tapKey(on: keyboard, at: x) }
         expectText(in: web, containing: "Step 2/")
-        XCTAssertTrue(text(in: web, containing: "✗ 1").exists, "A lit key counted as wrong")
+        XCTAssertTrue(text(in: web, containing: "1 wrong").exists, "A lit key counted as wrong")
         attachScreenshot(named: "Step 2")
     }
 
