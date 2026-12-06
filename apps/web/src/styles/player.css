@@ -135,7 +135,8 @@ button.programme__play:hover:not(:disabled) {
   }
 
   .collection__tools .segmented button {
-    min-width: 0;
+    /* Still a finger's width ("All" is short), only the padding gives. */
+    min-width: var(--tap);
     padding-inline: 0.55rem;
   }
 }
