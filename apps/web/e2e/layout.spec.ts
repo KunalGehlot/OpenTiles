@@ -84,21 +84,32 @@ async function tapExpectedKey(page: Page): Promise<void> {
   await expect(stats).toContainText(`Step ${before + 1}/`);
 }
 
-test('every page fits a ⅓-width iPad window without sideways scrolling', async ({ page }) => {
-  await page.setViewportSize(SPLIT_VIEW_THIRD);
-  const pages: [string, RegExp][] = [
-    ['./', /Free piano practice/],
-    ['./#/library', /My library/],
-    ['./#/lab', /Detector Lab/],
-    ['./#/about', /./],
-  ];
-  for (const [url, heading] of pages) {
-    await page.goto(url);
-    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-    const { pageWidth, viewportWidth } = await measure(page);
-    expect(pageWidth, url).toBeLessThanOrEqual(viewportWidth);
-  }
-});
+for (const language of ['en', 'de']) {
+  // German labels run longer than the English ones (P2-14).
+  test(`every page fits a ⅓-width iPad window without sideways scrolling (${language})`, async ({
+    page,
+  }) => {
+    await page.addInitScript((lang) => {
+      localStorage.setItem('opentiles:setting:app', JSON.stringify({ language: lang }));
+    }, language);
+    await page.setViewportSize(SPLIT_VIEW_THIRD);
+    for (const url of [
+      './',
+      './#/library',
+      './#/player',
+      './#/drills',
+      './#/settings',
+      './#/lab',
+      './#/about',
+    ]) {
+      await page.goto(url);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      const { pageWidth, viewportWidth } = await measure(page);
+      expect(pageWidth, `${url} in ${language}`).toBeLessThanOrEqual(viewportWidth);
+    }
+  });
+}
 
 test('practice is usable at ⅓ iPad width', async ({ page }) => {
   await page.setViewportSize(SPLIT_VIEW_THIRD);

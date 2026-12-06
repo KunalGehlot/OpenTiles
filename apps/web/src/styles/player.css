@@ -127,6 +127,20 @@ button.programme__play:hover:not(:disabled) {
   gap: var(--space-2);
 }
 
+/* The filter's three choices stay on the screen at 320 px in every language (a longer label such
+   as "Meine Bibliothek" would push them off): narrower padding there, never under a finger's width. */
+@media (max-width: 400px) {
+  .collection__tools .segmented {
+    max-width: 100%;
+  }
+
+  .collection__tools .segmented button {
+    /* Still a finger's width ("All" is short), only the padding gives. */
+    min-width: var(--tap);
+    padding-inline: 0.55rem;
+  }
+}
+
 .collection__sort select {
   min-height: var(--tap-sm);
 }
