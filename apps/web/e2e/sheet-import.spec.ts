@@ -261,7 +261,8 @@ test('the Score tab of a MIDI piece follows how its PDF spells the notes (P5-18)
   // Straight to the Score tab: the PDF is read in the background without the Sheet view.
   await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Score' }).click();
   const strip = page.locator('[data-testid="score-strip"]');
-  await expect(strip.locator('> svg')).toBeVisible({ timeout: 20_000 });
+  // Engraving shares CI's WebKit with reading the PDF in the background: allow it longer.
+  await expect(strip.locator('> svg')).toBeVisible({ timeout: 40_000 });
   // The writer alone spells the piece's black keys as sharps in C major; the PDF writes D flat 5
   // and C flat 5 in bar 2, so flats (SMuFL E260) appear once it has been read, without a reload.
   const flats = strip.locator('g.accid use[*|href^="#E260"]');

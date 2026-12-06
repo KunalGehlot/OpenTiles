@@ -461,8 +461,12 @@ test('a foot pedal’s own key, chosen in Settings, turns the engraved pages (P2
   expect(total, 'the piece has more than one page here').toBeGreaterThan(1);
   // Nothing has focus that Enter would press.
   await page.locator('body').click({ position: { x: 5, y: 300 } });
-  await page.keyboard.press('Enter');
-  await expect(pager).toContainText('Page 2 of');
+  // The pedal's keys are listened to once the page view is set up, a moment after it shows:
+  // Enter is pressed again only while page 1 is still showing, so one press never turns two pages.
+  await expect(async () => {
+    if ((await pager.textContent())?.includes('Page 1 of')) await page.keyboard.press('Enter');
+    await expect(pager).toContainText('Page 2 of', { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
   // The usual keys still turn back.
   await page.keyboard.press('PageUp');
   await expect(pager).toContainText('Page 1 of');

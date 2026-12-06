@@ -48,7 +48,8 @@ test.describe('on a device in light mode', () => {
 
     await page.goto('./#/practice/catalogue/twinkle-twinkle');
     await expect(page.locator('.stats')).toBeVisible();
-    await expect.poll(() => canvasBrightness(page)).toBeLessThan(60);
+    // CI's WebKit can take more than the default 5 s to draw the first frame.
+    await expect.poll(() => canvasBrightness(page), { timeout: 15_000 }).toBeLessThan(60);
 
     // After a reload the choice is there before the page has a body, so nothing is drawn light.
     await page.addInitScript(() => {
