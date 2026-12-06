@@ -77,6 +77,49 @@ describe('soundPaused', () => {
   });
 });
 
+describe('the tap that brings sound back', () => {
+  it('is heard: notes go through while a resume is on its way, and are dropped once it failed', async () => {
+    const audio = await fresh();
+    await audio.unlockAudio();
+    const ctx = FakeContext.last as FakeContext;
+    ctx.set('interrupted');
+    const played: number[] = [];
+    const device = audio.whileSoundRuns({
+      volume: 1,
+      noteOn: (pitch) => {
+        played.push(pitch);
+        return { stop: () => {} };
+      },
+      play: (pitch) => {
+        played.push(pitch);
+        return { stop: () => {} };
+      },
+      click: () => {},
+    } as Instrument);
+    // A resume the device holds back for a moment (iPadOS ends the interruption on its own time).
+    let release = () => {};
+    ctx.resume = () =>
+      new Promise<void>((resolve) => {
+        release = () => {
+          ctx.set('running');
+          resolve();
+        };
+      });
+    const unlock = audio.unlockAudio(); // the capture-phase tap handler
+    device.play(60, ctx.currentTime, 0.5, 90); // the key the same tap pressed
+    release();
+    await unlock;
+    expect(played).toEqual([60]);
+
+    // A resume that fails (still in a call): what is tapped after it is not queued up.
+    ctx.set('interrupted');
+    ctx.resume = () => Promise.reject(new Error('interrupted'));
+    await audio.unlockAudio().catch(() => {});
+    device.play(62, ctx.currentTime, 0.5, 90);
+    expect(played).toEqual([60]);
+  });
+});
+
 describe('whileSoundRuns', () => {
   function recorder() {
     const calls: string[] = [];

@@ -12,6 +12,11 @@ let switches = 0;
 let started = false;
 /** How long `unlockAudio` waits for sound to start before going on without it. */
 const RESUME_WAIT_MS = 2000;
+/**
+ * True while a try to start sound is on its way (at most `RESUME_WAIT_MS`): the key the same tap
+ * pressed is handed over, so the note that brings sound back is heard as it starts.
+ */
+let resuming = false;
 /** Called whenever the context may have changed state (`onSoundChange`). */
 const soundListeners = new Set<() => void>();
 
@@ -41,12 +46,16 @@ export async function unlockAudio(): Promise<AudioContext> {
   }
   if (context.state !== 'running') {
     let timer = 0;
+    resuming = true;
     await Promise.race([
       context.resume(),
       new Promise<void>((resolve) => {
         timer = window.setTimeout(resolve, RESUME_WAIT_MS);
       }),
-    ]).finally(() => window.clearTimeout(timer));
+    ]).finally(() => {
+      window.clearTimeout(timer);
+      resuming = false;
+    });
   }
   // WebKit does not always fire statechange when it lets sound run again.
   soundChanged();
@@ -65,7 +74,7 @@ export function soundPaused(): boolean {
     started = true;
     return false;
   }
-  return started || ran;
+  return (started || ran) && !resuming;
 }
 
 /**
