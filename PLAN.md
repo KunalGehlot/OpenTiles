@@ -133,6 +133,9 @@ and the device; a failure becomes a task at the top of the queue.
 | v0.6.4: two fingers on one key; a loop drag while another finger taps a key            | Both   | P5-09, P7-11    | open                                 |
 | v0.6.4: a USB keyboard only, after Siri: does sound come back without a tap?           | App    | P5-09, P3-01    | open                                 |
 | v0.6.4: Score and Sheet keep their room at 1194×600 and ⅓ width; Adjust bars on a PDF  | Both   | P5-09           | open                                 |
+| v0.6.4: "Sound paused" shows for Siri, a call, the lock screen, and clears after       | Both   | P5-09           | open                                 |
+| v0.6.4: unplug one of two keyboards with keys down: only its keys go dark              | App    | P5-09, P3-01    | open                                 |
+| v0.6.4: French throughout, at ⅓ width too; the four dark themes, high contrast on each | Both   | P2-14, P5-09    | open                                 |
 | Frame time on an older iPad (falling notes, score, Player)                             | Both   | P4-11, P5-10    | open                                 |
 | The richer piano and the Player's room; stand mode                                     | Both   | P6-15, P6-17    | open                                 |
 | The Player over USB audio, and whether the microphone hears it                         | Safari | P6-13           | open                                 |
@@ -567,16 +570,15 @@ images, sounds or fonts, and credit the inspiration in [CREDITS.md](CREDITS.md).
       buttons on the iPad too. Done (2026-12-03, v0.6.3, corrected in v0.6.4 on 2026-12-05): played
       keys go dark while iPadOS holds up the sound, keys whose release never arrives are let go, and
       the Score and Sheet panels neither overlap the bars nor collapse on short iPad windows
-      (`e2e/key-glow.spec.ts`, `e2e/layout.spec.ts`, `e2e/score-follow.spec.ts`). Left: compact
-      controls for short and ⅓-width windows (queue, Later), the engraved page scaled to its view so a
-      whole system shows on a short window, fluid minimum heights for the falling-notes view (the
-      page still scrolls at 1180×521 with Large print), room for the line under a score written from
-      a MIDI file, the end-of-run summary over the whole screen rather than in a 150 px strip, a ready
-      mark on the practice screen for the tests (they wait for `canvas[data-drawn]` today), a hint to
-      tap when the sound stays interrupted and only a MIDI keyboard is played (a key on it cannot
-      start sound; times stand still until a tap), letting go only the keys of a MIDI keyboard that
-      went away (today every key is let go on any change of keyboards), and the real-iPad checks in
-      the [checklist](#ipad-device-checklist).
+      (`e2e/key-glow.spec.ts`, `e2e/layout.spec.ts`, `e2e/score-follow.spec.ts`). Also in v0.6.4:
+      the page view fits its lines to a short window, the falling notes give way instead of scrolling
+      the page, a score written from a MIDI file keeps the same room, the end-of-run summary is read
+      whole on a short window, a "Sound paused by the device" line while iPadOS holds the sound up
+      (nothing queues up meanwhile; the tap that brings it back is heard), a key on a USB keyboard
+      brings the sound back in the iPad app, and an unplugged keyboard lets go of its own keys only;
+      the practice screen marks itself ready for the tests (`data-ready`). Left: compact controls for
+      short and ⅓-width windows (queue, Later) and the real-iPad checks in the
+      [checklist](#ipad-device-checklist).
 - [ ] **P5-10** (human) Release gate: frame time on an older iPad, a MIDI keyboard on an iPad through
       the iPad app (Safari has no Web MIDI; Firefox confirmed working 2026-10-09), legal consultation (P2-18), trademark (the domain
       opentiles.site was registered on 2026-10-10), a native German read-through, README
@@ -885,9 +887,9 @@ without a word when no MIDI output is found.
       Third round (2026-12-05): tar 8, cross-spawn 7.1.2 and minimatch 11.0.10 for the build tools
       (ten Dependabot alerts on tar), and the SVG sanitiser drops CSS that fetches something
       (style sheets with `@import` or an outside `url()`, attributes such as `fill` or `style` with
-      one, every `image()` and `image-set()`). Left: its passes are quadratic on crafted text (about
-      7 s for 28 KB of title text on a 160 KB page, in the engraver's worker, so the tab stays
-      responsive).
+      one, every `image()` and `image-set()`), and it now reads the page once, front to back, by the
+      browser's own tag rules, in time proportional to its length (crafted text that took 7–9 s now
+      takes about 3 ms; Verovio's pages come out byte for byte the same).
 - [x] **P6-19** (APP) Practice fixes (2026-10-22, maintainer: "play the other hand doesn't work on
       practice … fix it all"). Wait mode has no Play button, so nothing started the app's sound:
       on a MIDI keyboard the other hand, the steady click and the echo stayed silent until the
@@ -934,11 +936,14 @@ on 2026-10-22, and the decisions go into ADR 0022 (P7-00).
 - [x] **P7-08** (STORE, APP) Chord progress on the device and "Practise my weak chords".
 - [x] **P7-09** (APP) The eight-level ladder and the pace controls wired together.
 - [~] **P7-10** (ENG) Four-note chords on the microphone. Done: synthetic numbers (wait 81 % / 9.6 %,
-  pedal 59 % / 8.1 %, play-along 72.5 % / 2.7 %, against 95 % and 3 %) and the hint. Measured
-  2026-12-05: a four-note chord played as expected draws a wrong-note report 28.8 % of the time in
-  wait mode and 42.5 % in play-along (mostly an octave or a whole tone from an expected note), and the
-  microphone passes wrong reports on as played notes, so a chord drill may count a wrong note that was
-  not played. Left: real recordings (with P0-04), then whether those reports should count.
+  pedal 59 % / 8.1 %, play-along 72.5 % / 2.7 %, against 95 % and 3 %) and the hint. Done
+  2026-12-05: a four-note chord played as expected drew a wrong-note report 28.8 % of the time in wait
+  mode and 42.5 % in play-along (an octave or a whole tone from an expected note, really another chord
+  note's harmonic); octave and neighbour candidates are now judged against the other expected notes'
+  harmonics: 8.8 % and 9.4 % (held-out seeds 11.2 % and 11.9 %), scale pairs 17.4 → 1.5 % and
+  40.0 → 3.3 %, with correct and wrong acceptance and latency unchanged. The cost: an upper note played
+  an octave low, on the lower note's harmonic, is reported less often (still never accepted). Left:
+  real recordings (with P0-04) to confirm the thresholds, which were fitted on synthetic audio.
 - [~] **P7-11** (APP) The on-screen keyboard with several fingers. Done: a three-finger chord test
   (Chromium) and ⅓ iPad width. Left: a check on a real iPad in WebKit ([checklist](#ipad-device-checklist)).
 - [x] **P7-12** (GOV) User guide, README, architecture, German strings.
@@ -1026,9 +1031,16 @@ Record the outcome as an ADR in `docs/adr/` and tick it here.
   that could not fail is replaced, six flaky end-to-end tests are deterministic, CI names tests that
   pass only on a retry and keeps their traces, and the iPad app's workflow has time limits and a
   release step that can run again. The build tools take patched tar, cross-spawn and minimatch
-  (Dependabot), with Dependabot's minor-and-patch group (#80, Capacitor 8.6.3). Compact practice
-  controls for short and ⅓-width windows join the queue under Later (P5-09's follow-up); the queue
-  is otherwise unchanged.
+  (Dependabot), with Dependabot's minor-and-patch group (#80, Capacitor 8.6.3). A second round fixed
+  what the first had left as follow-ups: a "Sound paused by the device" line, a USB keyboard's key
+  bringing sound back in the iPad app, unplugged keyboards letting go of their own keys only, the
+  page view fitting its lines to short windows, the falling notes and the summary on short windows,
+  the microphone's false wrong notes on chords (P7-10), a linear-time SVG sanitiser (P6-18), the
+  calibration skip list's own key (P1-19), MusicXML tempo offsets (P1-02) and MIDI running status
+  (P1-01); the iPad app's UI tests now tap the lit keys, turn the iPad and open the Score view, and a
+  test checks the CoreMIDI bridge's contract. From contributors: French (#81, P2-14) and three more
+  dark themes with a plainer light palette (#82). Compact practice controls for short and ⅓-width
+  windows join the queue under Later (P5-09's follow-up); the queue is otherwise unchanged.
 - **2026-12-03** — v0.6.3, a fix between queue items, for two iPad practice bugs (P5-09): key
   glows no longer stay up after iPadOS interrupts or stalls `AudioContext` (`AudioClock`
   continues smoothly on the page clock and `audioStarted()` checks live state so taps resume
