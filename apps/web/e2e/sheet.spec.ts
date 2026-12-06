@@ -267,9 +267,15 @@ test('bars can be adjusted, and the corrections are kept', async ({ page }) => {
   // The outlines are placed on the next animation frame, which a slow machine may not have drawn.
   const first = panel.locator('.ot-sheet-outline').first();
   await expect(first).toBeVisible();
-  await expect.poll(async () => (await first.boundingBox())?.width ?? 0).toBeGreaterThan(0);
-  const box = await first.boundingBox();
-  if (!box) throw new Error('No outline for the first bar');
+  // Keep the box the poll saw: an outline drawn again in between has no box for a moment.
+  let placed: { x: number; y: number; width: number; height: number } | null = null;
+  await expect
+    .poll(async () => {
+      placed = await first.boundingBox();
+      return placed?.width ?? 0;
+    })
+    .toBeGreaterThan(0);
+  const box = placed as unknown as { x: number; y: number; width: number; height: number };
   const tapFirstBar = () => page.mouse.click(box.x + box.width * 0.6, box.y + box.height / 2);
   await tapFirstBar();
   await expect(panel.locator('.ot-sheet-mark')).toBeVisible();
