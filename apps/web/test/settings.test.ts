@@ -35,7 +35,7 @@ describe('settings model', () => {
 
   it('drops unknown and malformed values', () => {
     const s = normaliseSettings({
-      language: 'fr',
+      language: 'xx',
       largePrint: 'yes',
       highContrast: 'on',
       pedal: { enabled: true, nextKey: '', previousKey: 'PageUp' },
@@ -52,6 +52,9 @@ describe('settings model', () => {
     expect(normaliseSettings(undefined).appearance).toBe('system');
     expect(normaliseSettings({ appearance: 'dark' }).appearance).toBe('dark');
     expect(normaliseSettings({ appearance: 'light' }).appearance).toBe('light');
+    for (const theme of ['dark-neutral', 'nord', 'macchiato']) {
+      expect(normaliseSettings({ appearance: theme }).appearance).toBe(theme);
+    }
     expect(normaliseSettings({ appearance: 'sepia' }).appearance).toBe('system');
   });
 
@@ -117,7 +120,7 @@ describe('settings store', () => {
     await loadAppSettings();
     expect(appSettings().largePrint).toBe(false);
     await updateAppSettings({ largePrint: true, leftHanded: true });
-    expect(labelScale()).toBeGreaterThan(1);
+    expect(labelScale()).toBe(1.4);
     expect(
       await getSetting<{ largePrint: boolean }>(APP_SETTINGS_KEY, { largePrint: false }),
     ).toMatchObject({ largePrint: true, leftHanded: true });

@@ -1,6 +1,6 @@
 // Library files in their own table (P6-04): the upgrade from a version 1 database, which kept every
-// file in its row, and how fast the library lists with many large PDFs. Songs and "PDFs" here are
-// generated (CC0); the bytes only have to be big.
+// file in its row, and that the library lists many large PDFs without opening them. Songs and
+// "PDFs" here are generated (CC0); the bytes only have to be big.
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { describe, expect, it } from 'vitest';
@@ -176,8 +176,27 @@ describe('library pieces across rows and files', () => {
         });
       }
     });
-    const started = performance.now();
-    const rows = await libraryRows();
+    // Count what the listing reads from each table, instead of timing it: a clock says little on a
+    // busy CI machine, and what matters is that the 200 large files are never opened.
+    let fileReads = 0;
+    let rowReads = 0;
+    const countFiles = (obj: unknown) => {
+      fileReads += 1;
+      return obj;
+    };
+    const countRows = (obj: unknown) => {
+      rowReads += 1;
+      return obj;
+    };
+    db.files.hook('reading', countFiles);
+    db.library.hook('reading', countRows);
+    let rows: Awaited<ReturnType<typeof libraryRows>>;
+    try {
+      rows = await libraryRows();
+    } finally {
+      db.files.hook('reading').unsubscribe(countFiles);
+      db.library.hook('reading').unsubscribe(countRows);
+    }
     const entries = buildCollection({
       catalogue: [],
       library: rows,
@@ -185,13 +204,11 @@ describe('library pieces across rows and files', () => {
       catalogueSeconds: {},
       showUnverified: false,
     });
-    const ms = performance.now() - started;
     expect(entries).toHaveLength(200);
     expect(entries[0]).toMatchObject({ title: 'Piece 199', hasSheet: true, seconds: 100 });
     expect(rows.some((r) => 'bytes' in r || (r.sheet && 'bytes' in r.sheet))).toBe(false);
-    // About 45 ms on a laptop; the limit only catches something going badly wrong, since CI runs
-    // this beside the catalogue's render check and once took 240 ms.
-    expect(ms).toBeLessThan(1000);
+    expect(rowReads).toBe(200);
+    expect(fileReads).toBe(0);
     // The backup still gets every file.
     const whole = await allLibraryItems();
     expect(whole.every((i) => i.sheet?.bytes.length === pdf.length)).toBe(true);

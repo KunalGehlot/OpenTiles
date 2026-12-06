@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { deviceNotes, fakeKeyboard, noteOns, sent, unendedNotes } from './fake-midi';
 import { tinyMidi } from './sheet-import-fixtures';
+import { storedSetting } from './practice-helpers';
 
 const title = (page: Page) => page.locator('.np-text h2').first();
 const playButton = (page: Page) => page.locator('.np-play');
@@ -312,6 +313,17 @@ test('Up next: reorder by keys and by dragging, remove, keep after a reload, pla
     .click();
   const kept = dragged.slice(1);
   await expect.poll(titles).toEqual(kept);
+  // The queue is saved in the background: reload once IndexedDB, which the app reads first, has
+  // the shorter one.
+  await expect
+    .poll(async () => {
+      const q = (await storedSetting(page, 'device.playerQueue')) as {
+        order: number[];
+        at: number;
+      } | null;
+      return q ? q.order.length - q.at - 1 : -1;
+    })
+    .toBe(kept.length);
   await page.reload();
   await expect(title(page)).toHaveText('Ode to Joy (full tune)');
   await open();
@@ -355,6 +367,11 @@ test('moves with the seek picture and the arrow keys', async ({ page }) => {
   await page.goto('./#/player');
   await expect(title(page)).toBeVisible();
   const seek = page.getByRole('slider', { name: 'Position' });
+  // The bar seeks to a share of the piece's length, which is 0 until a frame has run with the
+  // piece loaded: a click before that seeks to the start.
+  await expect
+    .poll(async () => Number(await seek.getAttribute('aria-valuemax')))
+    .toBeGreaterThan(0);
   const box = await seek.boundingBox();
   if (!box) throw new Error('no seek bar');
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

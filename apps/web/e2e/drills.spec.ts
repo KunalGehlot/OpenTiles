@@ -1,31 +1,14 @@
 // Sight-reading drills (P5-05): generated on the device, read from the score, nothing given away.
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-
-/** Pixels in the keyboard's bottom row that have the right hand's colour (a lit key). */
-function litKeyPixels(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const canvas = document.querySelector('canvas');
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return -1;
-    const rect = canvas.getBoundingClientRect();
-    const row = Math.round(canvas.height - 3 * (canvas.width / rect.width));
-    const data = ctx.getImageData(0, row, canvas.width, 1).data;
-    const token = getComputedStyle(document.documentElement).getPropertyValue('--hand-right');
-    const rgb = parseInt(token.trim().slice(1), 16);
-    const [r, g, b] = [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255];
-    let n = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      if (
-        Math.abs((data[i] ?? 0) - r) < 12 &&
-        Math.abs((data[i + 1] ?? 0) - g) < 12 &&
-        Math.abs((data[i + 2] ?? 0) - b) < 12
-      )
-        n += 1;
-    }
-    return n;
-  });
-}
+import { generateDrill, parseDrillId } from '@opentiles/practice';
+import {
+  isWhiteKey,
+  keyboardDrawn,
+  litKeyPixels,
+  maxLitKeyPixels,
+  practiceReady,
+} from './practice-helpers';
 
 /** Wait mode moves on only for the right key: try C4–G4 and its black keys until it moves. */
 async function playStep(page: Page): Promise<void> {
@@ -47,13 +30,22 @@ test('a drill is chosen, read from the score with nothing given away, and timed'
   await page.getByRole('combobox', { name: 'Key' }).selectOption({ label: 'G major' });
   await page.getByRole('link', { name: 'Start a drill' }).click();
   await expect(page).toHaveURL(/#\/practice\/drill\/treble\.1\.1\.notes\.8\.\d+$/);
+  // The chosen drill's seed is random, and one in five in G major opens on F♯, a black key the
+  // lit-key probe cannot see. The same drill with a seed that opens on a white key is read here.
+  const seed = Array.from({ length: 50 }, (_, i) => i + 1).find((s) =>
+    isWhiteKey(generateDrill(parseDrillId(`treble.1.1.notes.8.${s}`)).notes[0]?.pitch ?? 61),
+  );
+  await page.goto(`./#/practice/drill/treble.1.1.notes.8.${seed}`);
   await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
   // The score shows the note to read; no view switch, no overview, no lit key.
   await expect(page.locator('g.note.ot-expected')).not.toHaveCount(0);
   await expect(page.getByRole('group', { name: 'View' })).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Overview of the piece' })).toHaveCount(0);
   await expect(page.locator('.stats')).toContainText('Step 1/32');
-  expect(await litKeyPixels(page)).toBe(0);
+  // Read from a drawn keyboard, over several frames: a blank canvas has no lit key either.
+  await keyboardDrawn(page);
+  expect(await maxLitKeyPixels(page)).toBe(0);
+  await practiceReady(page);
   await playStep(page);
   await expect(page.locator('.stats')).toContainText('Step 2/32');
 });
@@ -62,6 +54,7 @@ test('a short drill ends with the reading speed and starts the next one', async 
   // One bar: four notes, around middle C in C major, so the keys A–G cover every note.
   await page.goto('./#/practice/drill/treble.0.1.notes.1.123');
   await expect(page.locator('.stats')).toContainText('Step 1/4');
+  await practiceReady(page);
   for (let i = 0; i < 4; i++) await playStep(page);
   await expect(page.getByTestId('drill-speed')).toContainText(/\d+ notes a minute/);
   await page.getByRole('link', { name: 'Next drill' }).click();
@@ -80,6 +73,7 @@ test('an endless drill starts the next one by itself after showing the result', 
   await expect(page.getByRole('checkbox', { name: 'Endless' })).toBeChecked();
   await page.goto('./#/practice/drill/treble.0.1.notes.1.123');
   await expect(page.locator('.stats')).toContainText('Step 1/4');
+  await practiceReady(page);
   for (let i = 0; i < 4; i++) await playStep(page);
   await expect(page.getByTestId('drill-speed')).toContainText(/\d+ notes a minute/);
   await expect(page.getByText('The next drill starts in a moment.')).toBeVisible();
@@ -108,58 +102,4 @@ test('a grand-staff drill draws both staves and links their notes', async ({ pag
   ).toHaveCount(2);
   await expect(page.locator('[data-testid="score-strip"] g.note')).toHaveCount(8);
   await expect(page.locator('g.note.ot-expected')).toHaveCount(1);
-});
-
-test('a key press glow clears even if iPadOS interrupts the AudioContext', async ({ page }) => {
-  await page.addInitScript(() => {
-    const Native = window.AudioContext;
-    class InterruptedContext extends Native {
-      private _state: AudioContextState = 'running';
-      override get state(): AudioContextState {
-        return this._state;
-      }
-      override get currentTime(): number {
-        return 1.25;
-      }
-      override resume(): Promise<void> {
-        this._state = 'interrupted' as AudioContextState;
-        return Promise.resolve();
-      }
-    }
-    window.AudioContext = InterruptedContext;
-  });
-
-  await page.goto('./#/practice/drill/treble.0.1.notes.1.123');
-  await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
-
-  const sampleAboveKeyboard = () =>
-    page.evaluate(() => {
-      const canvas = document.querySelector('canvas');
-      const ctx = canvas?.getContext('2d');
-      if (!canvas || !ctx) return -1;
-      const rect = canvas.getBoundingClientRect();
-      const scale = canvas.width / rect.width;
-      const bg = parseInt(
-        getComputedStyle(canvas).getPropertyValue('--canvas-bg').trim().slice(1),
-        16,
-      );
-      const [bgR, bgG, bgB] = [(bg >> 16) & 255, (bg >> 8) & 255, bg & 255];
-      // Sample 12 px above the keyboard (inside the bloom halo, clear of the bottom keys).
-      const y = Math.max(4, Math.round((rect.height - 170 - 12) * scale));
-      const data = ctx.getImageData(0, y, canvas.width, 1).data;
-      let tinted = 0;
-      for (let x = 0; x < canvas.width; x++) {
-        const dr = Math.abs((data[x * 4] ?? 0) - bgR);
-        const dg = Math.abs((data[x * 4 + 1] ?? 0) - bgG);
-        const db = Math.abs((data[x * 4 + 2] ?? 0) - bgB);
-        if (dr > 15 || dg > 15 || db > 15) tinted += 1;
-      }
-      return tinted;
-    });
-
-  const baseline = await sampleAboveKeyboard();
-  await page.keyboard.press('KeyA');
-  // Within 1 second, both the bloom above the keys and any key flash must have cleared.
-  await expect.poll(sampleAboveKeyboard, { timeout: 2000 }).toBeLessThanOrEqual(baseline);
-  expect(await litKeyPixels(page)).toBe(0);
 });

@@ -10,12 +10,14 @@
  * light-dark(), no popover attribute. Sizes are in rem so Large print (125 % root size) scales
  * everything.
  *
- * Four colour sets: light, dark, and high contrast in each of the two (Settings → Accessibility,
- * or prefers-contrast: more). Dark follows prefers-color-scheme unless Settings → Appearance
- * chooses light or dark (`data-theme` on <html>, P5-09); the dark values are written twice for
- * that, once under the media query and once for the choice. The `:where()` keeps each selector
+ * Colour sets: light, dark, and high contrast in each of the two (Settings → Accessibility,
+ * or prefers-contrast: more), plus three more dark themes chosen in Settings → Appearance:
+ * secondary dark (plain greys), Nord and Catppuccin Macchiato. Dark follows prefers-color-scheme
+ * unless Settings chooses a theme (`data-theme` on <html>, P5-09); the dark values are written
+ * twice for that, once under the media query and once for the choice. High contrast has one dark
+ * set, used with any dark theme. The `:where()` keeps each selector
  * as specific as a plain `:root` or `html[data-high-contrast]`, so high contrast still wins.
- * test/tokens.test.ts checks the contrast of the pairs that carry text in all four, and that the
+ * test/tokens.test.ts checks the contrast of the pairs that carry text in every set, and that the
  * two copies of each dark set are the same.
  */
 
@@ -51,12 +53,12 @@
   --space-7: 3rem;
 
   /* ---- Shape and depth ---- */
-  --radius-sm: 0.5rem;
-  --radius: 0.75rem;
-  --radius-lg: 1rem;
-  --shadow-1: 0 1px 2px rgba(19, 26, 24, 0.07);
-  --shadow-2: 0 1px 2px rgba(19, 26, 24, 0.06), 0 8px 20px -6px rgba(19, 26, 24, 0.16);
-  --shadow-3: 0 2px 4px rgba(19, 26, 24, 0.08), 0 20px 44px -10px rgba(19, 26, 24, 0.3);
+  --radius-sm: 0.625rem;
+  --radius: 0.875rem;
+  --radius-lg: 1.25rem;
+  --shadow-1: 0 1px 2px rgba(24, 24, 27, 0.05);
+  --shadow-2: 0 1px 2px rgba(24, 24, 27, 0.04), 0 10px 24px -8px rgba(24, 24, 27, 0.12);
+  --shadow-3: 0 2px 6px rgba(24, 24, 27, 0.06), 0 24px 48px -12px rgba(24, 24, 27, 0.22);
 
   /* ---- Motion ---- */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -82,17 +84,17 @@
   --tap: 2.5rem;
   --tap-sm: 2.125rem;
 
-  /* ---- Colour: neutrals, a cool grey with a hint of the logo's teal ---- */
-  --bg: #f3f5f4;
+  /* ---- Colour: neutrals, a plain zinc grey, so only the accent carries the logo's teal ---- */
+  --bg: #f4f4f5;
   --surface: #ffffff;
-  --surface-2: #f8faf9;
-  --sunken: #e6ebe9;
-  --text: #131a18;
-  --muted: #54615d;
-  --line: #dce3e0;
-  --line-strong: #bfc9c5;
+  --surface-2: #fafafa;
+  --sunken: #e9e9ec;
+  --text: #18181b;
+  --muted: #52525b;
+  --line: #e4e4e7;
+  --line-strong: #c8c8ce;
   /* Outline of a field, checkbox or slider track: the only cue to where an empty control is. */
-  --control: #7e8b86;
+  --control: #7c7c86;
   /* The round handle of a switch. */
   --switch-thumb: #ffffff;
 
@@ -123,14 +125,14 @@
   --done: rgba(29, 122, 68, 0.45);
 
   /* ---- Colour: the practice canvas ---- */
-  --canvas-bg: #eef2f0;
-  --canvas-grid: rgba(19, 26, 24, 0.07);
+  --canvas-bg: #f0f0f2;
+  --canvas-grid: rgba(24, 24, 27, 0.07);
   --key-white: #ffffff;
-  --key-edge: #c9d1ce;
-  --key-black: #1c2321;
-  --now-line: rgba(19, 26, 24, 0.55);
+  --key-edge: #cdcdd3;
+  --key-black: #1c1c20;
+  --now-line: rgba(24, 24, 27, 0.55);
   --loop-band: rgba(31, 111, 92, 0.1);
-  --glow: rgba(31, 111, 92, 0.07);
+  --glow: rgba(31, 111, 92, 0.05);
 
   /*
    * ---- Colour: generated covers in the Player (P6-06). Each piece gets one by its composer, so
@@ -302,12 +304,196 @@
   --on-cover: #f2f5f4;
 }
 
+/*
+ * The other dark themes chosen in Settings. They come after the device's dark set, which has the
+ * same specificity, so the theme chosen wins on a dark device too; each one sets every colour.
+ */
+
+/* Secondary dark: plain zinc greys, the logo's teal as the only colour. */
+:root:where([data-theme='dark-neutral']) {
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 20px -6px rgba(0, 0, 0, 0.55);
+  --shadow-3: 0 2px 4px rgba(0, 0, 0, 0.5), 0 20px 44px -10px rgba(0, 0, 0, 0.7);
+
+  --bg: #0c0c0e;
+  --surface: #151518;
+  --surface-2: #1c1c20;
+  --sunken: #09090b;
+  --text: #ececef;
+  --muted: #a1a1aa;
+  --line: #27272b;
+  --line-strong: #3a3a41;
+  --control: #75757f;
+
+  --accent: #4cc2a1;
+  --accent-hover: #66d0b2;
+  --accent-text: #06241c;
+  --accent-soft: #1d2d2b;
+  --accent-ink: #8fe0c7;
+  --accent-line: #2d4f48;
+  --focus: #86abff;
+
+  --ok: #5fcf8d;
+  --ok-soft: #1c2d24;
+  --bad: #ff7f6e;
+  --bad-soft: #3b1b17;
+  --warn: #e9b54f;
+  --warn-soft: #382a0e;
+
+  --hand-right: #5aa7e6;
+  --hand-right-soft: rgba(90, 167, 230, 0.35);
+  --hand-left: #e8914a;
+  --hand-left-soft: rgba(232, 145, 74, 0.35);
+  --on-hand: #0b1520;
+  --done: rgba(95, 207, 141, 0.4);
+
+  --canvas-bg: #101012;
+  --canvas-grid: rgba(236, 236, 239, 0.06);
+  --key-white: #e8e8eb;
+  --key-edge: #9a9aa3;
+  --key-black: #0a0a0c;
+  --now-line: rgba(236, 236, 239, 0.55);
+  --loop-band: rgba(76, 194, 161, 0.12);
+  --glow: rgba(76, 194, 161, 0.05);
+
+  --cover-1: #24476b;
+  --cover-2: #47326f;
+  --cover-3: #6b2943;
+  --cover-4: #6b3c18;
+  --cover-5: #185747;
+  --cover-6: #315321;
+  --cover-7: #6b2525;
+  --cover-8: #253a6b;
+  --on-cover: #f4f4f5;
+}
+
+/* Nord (nordtheme.com, MIT): Polar Night surfaces, Snow Storm text, a Frost accent. */
+:root:where([data-theme='nord']) {
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 20px -6px rgba(0, 0, 0, 0.55);
+  --shadow-3: 0 2px 4px rgba(0, 0, 0, 0.5), 0 20px 44px -10px rgba(0, 0, 0, 0.7);
+
+  --bg: #2e3440;
+  --surface: #3b4252;
+  --surface-2: #434c5e;
+  --sunken: #272c36;
+  --text: #eceff4;
+  --muted: #c0c8d6;
+  --line: #4c566a;
+  --line-strong: #5d6880;
+  --control: #8a94a8;
+
+  --accent: #88c0d0;
+  --accent-hover: #9fcfdc;
+  --accent-text: #242933;
+  --accent-soft: #475a69;
+  --accent-ink: #b4dce6;
+  --accent-line: #5b7a89;
+  --focus: #b48ead;
+
+  --ok: #b5d19c;
+  --ok-soft: #3e4a48;
+  --bad: #eb9ca3;
+  --bad-soft: #4d3c45;
+  --warn: #ebcb8b;
+  --warn-soft: #4b4a45;
+
+  --hand-right: #81a1c1;
+  --hand-right-soft: rgba(129, 161, 193, 0.35);
+  --hand-left: #d08770;
+  --hand-left-soft: rgba(208, 135, 112, 0.35);
+  --on-hand: #242933;
+  --done: rgba(163, 190, 140, 0.4);
+
+  --canvas-bg: #292e39;
+  --canvas-grid: rgba(236, 239, 244, 0.06);
+  --key-white: #e5e9f0;
+  --key-edge: #9aa3b5;
+  --key-black: #1f232b;
+  --now-line: rgba(236, 239, 244, 0.55);
+  --loop-band: rgba(136, 192, 208, 0.12);
+  --glow: rgba(136, 192, 208, 0.06);
+
+  --cover-1: #24476b;
+  --cover-2: #47326f;
+  --cover-3: #6b2943;
+  --cover-4: #6b3c18;
+  --cover-5: #185747;
+  --cover-6: #315321;
+  --cover-7: #6b2525;
+  --cover-8: #253a6b;
+  --on-cover: #eceff4;
+}
+
+/* Catppuccin Macchiato (catppuccin.com, MIT): Base and Mantle surfaces, a Mauve accent. */
+:root:where([data-theme='macchiato']) {
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 20px -6px rgba(0, 0, 0, 0.55);
+  --shadow-3: 0 2px 4px rgba(0, 0, 0, 0.5), 0 20px 44px -10px rgba(0, 0, 0, 0.7);
+
+  --bg: #1e2030;
+  --surface: #24273a;
+  --surface-2: #363a4f;
+  --sunken: #181926;
+  --text: #cad3f5;
+  --muted: #a5adcb;
+  --line: #363a4f;
+  --line-strong: #494d64;
+  --control: #8087a2;
+
+  --accent: #c6a0f6;
+  --accent-hover: #d3b5f8;
+  --accent-text: #181926;
+  --accent-soft: #413d5c;
+  --accent-ink: #dcc6fb;
+  --accent-line: #5e5585;
+  --focus: #8aadf4;
+
+  --ok: #a6da95;
+  --ok-soft: #2f3a3a;
+  --bad: #ed8796;
+  --bad-soft: #45304a;
+  --warn: #eed49f;
+  --warn-soft: #3f3c3d;
+
+  --hand-right: #8aadf4;
+  --hand-right-soft: rgba(138, 173, 244, 0.35);
+  --hand-left: #f5a97f;
+  --hand-left-soft: rgba(245, 169, 127, 0.35);
+  --on-hand: #181926;
+  --done: rgba(166, 218, 149, 0.4);
+
+  --canvas-bg: #1e2030;
+  --canvas-grid: rgba(202, 211, 245, 0.06);
+  --key-white: #dfe4f7;
+  --key-edge: #939ab7;
+  --key-black: #181926;
+  --now-line: rgba(202, 211, 245, 0.55);
+  --loop-band: rgba(198, 160, 246, 0.12);
+  --glow: rgba(198, 160, 246, 0.06);
+
+  --cover-1: #24476b;
+  --cover-2: #47326f;
+  --cover-3: #6b2943;
+  --cover-4: #6b3c18;
+  --cover-5: #185747;
+  --cover-6: #315321;
+  --cover-7: #6b2525;
+  --cover-8: #253a6b;
+  --on-cover: #eff1fa;
+}
+
 /* A theme chosen in Settings (P5-09) also sets the colours of form controls and scrollbars. */
 :root[data-theme='light'] {
   color-scheme: light;
 }
 
-:root[data-theme='dark'] {
+:root:is(
+  [data-theme='dark'],
+  [data-theme='dark-neutral'],
+  [data-theme='nord'],
+  [data-theme='macchiato']
+) {
   color-scheme: dark;
 }
 
@@ -421,8 +607,13 @@ html[data-high-contrast] {
   }
 }
 
-/* High contrast with dark chosen in Settings: the same values as above. */
-html[data-high-contrast]:where([data-theme='dark']) {
+/* High contrast with any dark theme chosen in Settings: the same values as above. */
+html[data-high-contrast]:where(
+    [data-theme='dark'],
+    [data-theme='dark-neutral'],
+    [data-theme='nord'],
+    [data-theme='macchiato']
+  ) {
   --bg: #000000;
   --surface: #000000;
   --surface-2: #000000;

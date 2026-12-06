@@ -15,6 +15,9 @@ export default tseslint.config(
       'apps/ios-shell/ios/**',
       // `pnpm ipa` and `pnpm device`: Xcode's derived data and the IPA.
       'apps/ios-shell/build/**',
+      // Playwright's results and traces (git-ignored; CI keeps them as an artifact).
+      '**/test-results/**',
+      '**/playwright-report/**',
     ],
   },
   js.configs.recommended,

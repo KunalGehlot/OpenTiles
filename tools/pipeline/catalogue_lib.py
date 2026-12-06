@@ -84,6 +84,15 @@ def _is_date(value: object) -> bool:
     return True
 
 
+def _wrong_type(value: object, types: type | tuple[type, ...]) -> bool:
+    """True unless value has one of the types. A bool only passes where bool itself is named
+    (Python's bool is an int, so True would otherwise read as a death year of 1)."""
+    allowed = types if isinstance(types, tuple) else (types,)
+    if isinstance(value, bool):
+        return bool not in allowed
+    return not isinstance(value, allowed)
+
+
 def validate_piece(piece: Piece, release_year: int) -> list[str]:
     """Problems with one piece; empty when it is fine."""
     errors: list[str] = []
@@ -96,14 +105,14 @@ def validate_piece(piece: Piece, release_year: int) -> list[str]:
     for key, types in REQUIRED.items():
         if key not in r:
             field_errors.append(f"missing field '{key}'")
-        elif not isinstance(r[key], types) or (isinstance(r[key], bool) and types is int):
+        elif _wrong_type(r[key], types):
             field_errors.append(f"field '{key}' has the wrong type")
     for key, value in r.items():
         if key in REQUIRED:
             continue
         if key not in OPTIONAL:
             field_errors.append(f"unknown field '{key}' (see catalogue/schema/provenance.schema.json)")
-        elif not isinstance(value, OPTIONAL[key]) or (isinstance(value, bool) and int in OPTIONAL[key]):
+        elif _wrong_type(value, OPTIONAL[key]):
             field_errors.append(f"field '{key}' has the wrong type")
     if field_errors:
         return errors + field_errors

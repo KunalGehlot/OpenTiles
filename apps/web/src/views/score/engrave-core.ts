@@ -18,6 +18,9 @@ export type ScoreLayout = 'scroll' | 'page';
 /** The widest the engraved page gets (CSS px); wider windows centre it. */
 const MAX_PAGE_WIDTH = 1100;
 
+/** The page view's usual least page height, in Verovio units (about 250 px at the usual scale). */
+const MIN_PAGE_HEIGHT = 600;
+
 /** Verovio scale (percent) for a view width: smaller on narrow screens (⅓ iPad, P1-27). */
 export function scaleFor(width: number, layout: ScoreLayout): number {
   if (layout === 'scroll') return width < 500 ? 32 : width < 1000 ? 40 : width < 1600 ? 52 : 64;
@@ -51,12 +54,74 @@ export function layoutOptions(
     adjustPageWidth: false,
     // A page, not the whole window: on a wide screen it is centred instead of stretched.
     pageWidth: Math.max(units(Math.min(width, MAX_PAGE_WIDTH)), 600),
-    pageHeight: Math.max(units(height), 600),
+    pageHeight: Math.max(units(height), MIN_PAGE_HEIGHT),
     pageMarginLeft: 60,
     pageMarginRight: 60,
     pageMarginTop: 60,
     pageMarginBottom: 60,
   };
+}
+
+/** The smallest scale the page view goes down to so that a line of music fits a short view. */
+export const MIN_PAGE_SCALE = 20;
+
+/**
+ * The page view's options fitted to its view (P5-09): pages no taller than the view, cropped to
+ * what is drawn on them, so the height of each drawn page says whether its lines fit. A short
+ * window gets fewer lines per page rather than a line whose lower staff is out of sight.
+ */
+export function fittedPageOptions(
+  width: number,
+  height: number,
+  scale: number,
+): Record<string, unknown> {
+  const units = (px: number) => Math.round((px * 100) / scale);
+  return {
+    ...layoutOptions(width, height, 'page'),
+    scale,
+    adjustPageHeight: true,
+    pageWidth: Math.max(units(Math.min(width, MAX_PAGE_WIDTH)), 600),
+    pageHeight: Math.max(units(height), 200),
+    // Less paper above and below a line: on a short view every pixel goes to the music.
+    pageMarginTop: 30,
+    pageMarginBottom: 30,
+  };
+}
+
+/** The height (CSS px) of a page Verovio drew, from its outer `<svg height="…px">`. */
+export function pageHeightPx(svg: string): number {
+  const match = /^<svg\b[^>]*?\sheight="([\d.]+)px"/.exec(svg);
+  return match ? Number(match[1]) : 0;
+}
+
+/**
+ * Lays the page view out for a view of this size so that every page, and so every line of music,
+ * fits its height (P5-09). A view at least as tall as the usual page gets the usual pages. A
+ * shorter one gets fitted pages: the first try uses the width's usual scale; when a drawn page is
+ * still taller than the view (a line of two staves taller than a short window), the scale goes
+ * down in proportion, never below {@link MIN_PAGE_SCALE}. `draw` lays the score out and draws it
+ * (the engraver worker, or a toolkit in tests); the last layout it made is the one returned.
+ */
+export async function layoutPagesToFit(
+  draw: (options: Record<string, unknown>) => Promise<DrawnScore>,
+  width: number,
+  height: number,
+): Promise<DrawnScore> {
+  let scale = scaleFor(width, 'page');
+  // A view that holds a page of the usual height gets the usual pages.
+  if (height <= 0 || Math.round((height * 100) / scale) >= MIN_PAGE_HEIGHT) {
+    return draw(layoutOptions(width, height, 'page'));
+  }
+  let drawn = await draw(fittedPageOptions(width, height, scale));
+  for (let tries = 0; tries < 3 && scale > MIN_PAGE_SCALE; tries += 1) {
+    const tallest = Math.max(...drawn.pages.map(pageHeightPx));
+    if (tallest <= height) break;
+    // Line breaks move with the scale, so the result is checked again.
+    const next = Math.max(MIN_PAGE_SCALE, Math.floor((scale * height) / tallest));
+    scale = next < scale ? next : scale - 1;
+    drawn = await draw(fittedPageOptions(width, height, scale));
+  }
+  return drawn;
 }
 
 export interface DrawnScore {

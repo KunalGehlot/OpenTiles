@@ -6,7 +6,7 @@ import type { Song, SongNote } from '@opentiles/song-model';
 import type { PracticeSession } from '../session';
 import { beatAt, buildAnchors, positionAt } from './cursor-map';
 import type { Anchor, MeasureBox } from './cursor-map';
-import { layoutOptions } from './engrave-core';
+import { layoutOptions, layoutPagesToFit, pageHeightPx } from './engrave-core';
 import type { DrawnScore, ScoreLayout } from './engrave-core';
 import type { Engraver } from './engraver';
 import type { ScoreLinks } from './glyph-map';
@@ -40,6 +40,8 @@ export class ScoreController {
   private measureIds: string[] = [];
   private pages: string[] = [];
   private measurePage = new Map<number, number>();
+  /** The tallest drawn page (CSS px), page view; the pages are laid out to fit the view. */
+  private tallest = 0;
   private shown = 1;
   private cursorPage = 0;
   private anchors: Anchor[] = [];
@@ -70,6 +72,8 @@ export class ScoreController {
   /** The session's way back to the start after a run has been seen (see watchEnd). */
   private returned = false;
   private lastTime = 0;
+  /** Page view: the line (page and top) last scrolled into view (see followLine). */
+  private followed = '';
   /** Beats at which a note starts or ends, sorted: the colours change only when one is passed. */
   private readonly boundaries: number[];
   private readonly detach: () => void;
@@ -101,7 +105,7 @@ export class ScoreController {
     generated = false,
   ): Promise<ScoreController> {
     const size = { width: host.clientWidth, height: host.clientHeight };
-    const drawn = await engraver.layout(layoutOptions(size.width, size.height, layout));
+    const drawn = await ScoreController.draw(engraver, layout, size.width, size.height);
     const links = await engraver.links(song, generated);
     return new ScoreController(
       engraver,
@@ -117,6 +121,20 @@ export class ScoreController {
       links,
       suggested,
     );
+  }
+
+  /**
+   * Lays the score out for a view of this size: one long system, or pages each of which fits the
+   * view's height, so a line's lower staff is never out of sight on a short window (P5-09).
+   */
+  private static draw(
+    engraver: Engraver,
+    layout: ScoreLayout,
+    width: number,
+    height: number,
+  ): Promise<DrawnScore> {
+    if (layout === 'scroll') return engraver.layout(layoutOptions(width, height, layout));
+    return layoutPagesToFit((options) => engraver.layout(options), width, height);
   }
 
   private constructor(
@@ -153,6 +171,7 @@ export class ScoreController {
     this.pages = drawn.pages;
     this.measureIds = drawn.measureIds;
     this.measurePage = drawn.measurePage;
+    this.tallest = Math.max(0, ...drawn.pages.map(pageHeightPx));
   }
 
   get pageCount(): number {
@@ -168,6 +187,9 @@ export class ScoreController {
     const n = Math.min(Math.max(1, page), this.pages.length);
     this.shown = n;
     this.strip.innerHTML = this.pages[n - 1] ?? '';
+    // A new page starts at its top; the cursor's line is scrolled to again on the next frame.
+    if (this.layout === 'page') this.host.scrollTop = 0;
+    this.followed = '';
     this.elements.clear();
     this.applied.clear();
     this.lastSignature = '';
@@ -196,12 +218,15 @@ export class ScoreController {
       this.measure();
       return;
     }
-    if (Math.abs(width - this.size.width) < 24 && Math.abs(height - this.size.height) < 24) return;
+    // Small changes keep the pages, unless the view got shorter than a page drawn for it (P5-09).
+    const small =
+      Math.abs(width - this.size.width) < 24 && Math.abs(height - this.size.height) < 24;
+    const shorter = height < this.size.height && height < this.tallest - 1;
+    if (small && !shorter) return;
     this.size = { width, height };
     // The old pages stay until the new ones are drawn; a later resize wins over an earlier one.
     const layout = ++this.layouts;
-    this.engraver
-      .layout(layoutOptions(width, height, this.layout))
+    ScoreController.draw(this.engraver, this.layout, width, height)
       .then((drawn) => {
         if (this.destroyed || layout !== this.layouts) return;
         this.setPages(drawn);
@@ -424,7 +449,31 @@ export class ScoreController {
       this.cursor.style.height = `${pos.height.toFixed(1)}px`;
     }
     if (this.layout === 'scroll') this.scrollStep(pos && visible ? pos.x : null, beat, dt);
+    else if (pos && visible) this.followLine(pos.top, pos.height);
     this.lastBeat = beat;
+  }
+
+  /**
+   * Page view (P5-09): the pages are laid out to fit the view, but a line can still be taller than
+   * a very short view at the smallest scale, and a resize shows the old pages until the new ones
+   * are drawn. So when the cursor moves to another line, that line is scrolled to the top of the
+   * view unless it is already wholly in view (or, taller than the view, starts at its top). Only on
+   * a change of line: a learner who scrolls to see the rest of a line keeps that until the music
+   * moves on, and a smooth scroll is not restarted every frame. The same as the learner's own sheet
+   * music (sheet-controller.ts).
+   */
+  private followLine(top: number, height: number): void {
+    const line = `${this.shown}:${Math.round(top)}`;
+    if (line === this.followed) return;
+    this.followed = line;
+    const { scrollTop, clientHeight } = this.host;
+    if (
+      top >= scrollTop - 1 &&
+      top + Math.min(height, clientHeight) <= scrollTop + clientHeight + 1
+    )
+      return;
+    const reduced = document.documentElement.hasAttribute('data-reduced-motion');
+    this.host.scrollTo({ top: Math.max(0, top), behavior: reduced ? 'auto' : 'smooth' });
   }
 
   private pageAt(beat: number): number | undefined {

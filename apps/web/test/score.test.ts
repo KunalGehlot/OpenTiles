@@ -552,7 +552,8 @@ describe('notation source', () => {
     const imported = transpose(midiToSong(midiFixture()), 2);
     const { song: linked, notation } = scoreFor('midi', midiFixture(), imported, 2);
     expect(notation).toMatchObject({ kind: 'musicxml', transpose: 0, generated: true });
-    if (notation.kind !== 'musicxml') return;
+    expect(notation.kind).toBe('musicxml');
+    if (notation.kind !== 'musicxml') throw new Error('no MusicXML score to read back');
     // The score says what the song says: same notes, now with the refs of their glyphs.
     const back = parse(notation.text);
     const at = (n: Song['notes'][number]) => [n.pitch, Math.round(n.startBeat * 96)];

@@ -248,8 +248,8 @@ final class MidiSession {
     /// Walks the packets the way MIDIEventPacketNext() does: a packet is a header followed by
     /// `wordCount` words, and the next packet starts straight after them. Reading through raw
     /// pointers avoids copying the fixed 64-word `words` tuple, which can run past the end of
-    /// the list for short packets.
-    private static func receive(_ list: UnsafePointer<MIDIEventList>, _ onNote: NoteHandler) {
+    /// the list for short packets. Internal rather than private so the tests can hand it a list.
+    static func receive(_ list: UnsafePointer<MIDIEventList>, _ onNote: NoteHandler) {
         var packet = UnsafeRawPointer(list) + firstPacketOffset
         for _ in 0..<list.pointee.numPackets {
             let header = packet.assumingMemoryBound(to: MIDIEventPacket.self)

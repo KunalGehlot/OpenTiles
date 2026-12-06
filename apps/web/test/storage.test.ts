@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applySettings, handCounts, parseTags, trimFor } from '../src/lib/import-settings';
 import { db, getSetting, localDay, recordRun, setSetting, streak } from '../src/storage/db';
 import type { Song } from '@opentiles/song-model';
@@ -98,14 +98,27 @@ describe('bars kept and tags (P1-07)', () => {
 });
 
 describe('storage', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('keeps settings and progress', async () => {
+    // Fixed local times, so the runs' day is known: just after midnight and just before the next,
+    // which is a different date in UTC wherever the clock is not on UTC. Only Date is faked;
+    // IndexedDB needs real timers.
+    vi.useFakeTimers({ toFake: ['Date'] });
     expect(await getSetting('rightsConfirmed', false)).toBe(false);
     await setSetting('rightsConfirmed', true);
     expect(await getSetting('rightsConfirmed', false)).toBe(true);
+    vi.setSystemTime(new Date(2026, 9, 7, 0, 0, 30));
     await recordRun('catalogue:x', 0.8, 60);
+    const late = new Date(2026, 9, 7, 23, 59, 30);
+    vi.setSystemTime(late);
     const p = await recordRun('catalogue:x', 0.6, 30);
     expect(p).toMatchObject({ bestAccuracy: 0.8, runs: 2, secondsPractised: 90 });
-    expect((await db.days.get(localDay()))?.seconds).toBe(90);
+    expect(p.lastPlayedAt).toBe(late.getTime());
+    expect(localDay()).toBe('2026-10-07');
+    expect(await db.days.toArray()).toEqual([{ day: '2026-10-07', seconds: 90 }]);
   });
 
   it('counts a practice streak ending today or yesterday', () => {

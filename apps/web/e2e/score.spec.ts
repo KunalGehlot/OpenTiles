@@ -55,19 +55,34 @@ test('the Sheet tab shows a catalogue piece in engraved pages, fits a third of a
   await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
   const pager = page.locator('.ot-score-pager');
   await expect(pager).toContainText(/Page 1 of \d+/);
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
+  // The engraver fits the pages to the final width after the first ones appear: read the page
+  // count once it holds still, not from the first drawing.
+  await expect
+    .poll(
+      async () => {
+        const before = await pager.textContent();
+        await page.waitForTimeout(300);
+        return before === (await pager.textContent()) ? before : 'still engraving';
+      },
+      { timeout: 20_000 },
+    )
+    .toMatch(/Page 1 of \d+/);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    )
+    .toBeLessThanOrEqual(0);
+  // A minuet on a third of an iPad takes several pages, so page turning is always tested.
   const total = Number((await pager.textContent())?.match(/of (\d+)/)?.[1] ?? 1);
-  if (total > 1) {
-    await page.keyboard.press('PageDown');
-    await expect(pager).toContainText('Page 2 of');
-    await page.keyboard.press('PageUp');
-    await expect(pager).toContainText('Page 1 of');
-  }
+  expect(total).toBeGreaterThan(1);
+  await page.keyboard.press('PageDown');
+  await expect(pager).toContainText('Page 2 of');
+  await page.keyboard.press('PageUp');
+  await expect(pager).toContainText('Page 1 of');
   // Fingering from the score (P2-12).
-  expect(await page.locator('[data-testid="score-strip"] g.fing').count()).toBeGreaterThan(0);
+  await expect(page.locator('[data-testid="score-strip"] g.fing')).not.toHaveCount(0);
 });
 
 test('the score engraver is precached for offline use and loaded only on demand', async ({
@@ -276,6 +291,7 @@ test('dragging the score scrubs through the piece, back and forth, and Play star
   };
 
   expect(await step()).toBe(1);
+  const home = await scoreOffset(page);
   // Forward: drag the score to the left.
   await drag(0.8, 0.2);
   await expect.poll(step).toBeGreaterThan(3);
@@ -301,9 +317,26 @@ test('dragging the score scrubs through the piece, back and forth, and Play star
   await drag(0.8, 0.5);
   const from = await offset();
   expect(from).toBeGreaterThan(40);
+  // Every frame's offset from here on: Play must neither jump back to the start nor do nothing.
+  await page.evaluate(() => {
+    const w = window as unknown as { playOffsets: number[] };
+    w.playOffsets = [];
+    const sample = () => {
+      const mover = document.querySelector('.ot-score-mover') as HTMLElement | null;
+      const m = /translate3d\((-?[\d.]+)px/.exec(mover?.style.transform ?? '');
+      if (m) w.playOffsets.push(-Number(m[1]));
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await page.waitForTimeout(2500);
-  expect(await offset()).toBeGreaterThanOrEqual(from - 2);
+  await expect.poll(offset, { timeout: 10_000 }).toBeGreaterThan(from + 20);
+  const seen = await page.evaluate(
+    () => (window as unknown as { playOffsets: number[] }).playOffsets,
+  );
+  // Listen backs up by its 1.5 s lead-in before the scrubbed note, never to the start.
+  expect(seen.length).toBeGreaterThan(0);
+  expect(Math.min(...seen)).toBeGreaterThan((home + from) / 2);
   expect(Math.abs(await barOffset())).toBeLessThan(3);
 });
 
@@ -389,18 +422,25 @@ test('the scrolling score returns to its start after a wait-mode run', async ({ 
 });
 
 test('the engraved pages go back to the first page after a run', async ({ page }) => {
+  // Greensleeves: several pages at every page-view height, now that the pages are fitted to the
+  // view (P5-09); a shorter piece fits one page on the ipad project. Its run takes about 25 s.
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 700, height: 600 });
-  await page.goto('./#/practice/catalogue/minuet-in-g-melody');
+  await page.goto('./#/practice/catalogue/greensleeves-melody');
   await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sheet' }).click();
   await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
   const pager = page.locator('.ot-score-pager');
   await expect(pager).toContainText(/Page 1 of \d+/);
+  const total = Number((await pager.textContent())?.match(/of (\d+)/)?.[1] ?? 1);
+  expect(total).toBeGreaterThan(1);
   await page.getByRole('button', { name: 'Listen', exact: true }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await page.waitForTimeout(3000);
-  await expect
-    .poll(async () => (await pager.textContent()) ?? '', { timeout: 60_000 })
-    .toMatch(/Page 1 of/);
+  // The pages turn during the run, so being back on page 1 afterwards means something.
+  await expect(pager).toContainText('Page 2 of', { timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(pager).toContainText('Page 1 of', { timeout: 10_000 });
 });
 
 test('a foot pedal’s own key, chosen in Settings, turns the engraved pages (P2-15)', async ({
@@ -410,15 +450,23 @@ test('a foot pedal’s own key, chosen in Settings, turns the engraved pages (P2
   await page.goto('./#/settings');
   await page.getByRole('checkbox', { name: 'Turn pages with a foot pedal' }).check();
   await page.getByRole('combobox', { name: 'Next page' }).selectOption({ label: 'Enter' });
-  await page.goto('./#/practice/catalogue/minuet-in-g-melody');
+  // Greensleeves: several pages at every page-view height, now that the pages are fitted to the
+  // view (P5-09); a shorter piece fits one page on the ipad project.
+  await page.goto('./#/practice/catalogue/greensleeves-melody');
   await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sheet' }).click();
   await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
   const pager = page.locator('.ot-score-pager');
-  await expect(pager).toContainText('Page 1 of');
+  await expect(pager).toContainText(/Page 1 of \d+/);
+  const total = Number((await pager.textContent())?.match(/of (\d+)/)?.[1] ?? 1);
+  expect(total, 'the piece has more than one page here').toBeGreaterThan(1);
   // Nothing has focus that Enter would press.
   await page.locator('body').click({ position: { x: 5, y: 300 } });
-  await page.keyboard.press('Enter');
-  await expect(pager).toContainText('Page 2 of');
+  // The pedal's keys are listened to once the page view is set up, a moment after it shows:
+  // Enter is pressed again only while page 1 is still showing, so one press never turns two pages.
+  await expect(async () => {
+    if ((await pager.textContent())?.includes('Page 1 of')) await page.keyboard.press('Enter');
+    await expect(pager).toContainText('Page 2 of', { timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
   // The usual keys still turn back.
   await page.keyboard.press('PageUp');
   await expect(pager).toContainText('Page 1 of');

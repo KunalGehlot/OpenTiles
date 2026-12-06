@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { scanPdf, scorePdf } from '../../../packages/sheet/test/fixtures';
 import type { FixtureBar } from '../../../packages/sheet/test/fixtures';
+import { recordCspViolations } from './practice-helpers';
 
 /** The elements that reach past the right edge of the window, for a failure message. */
 function sticksOut(page: Page): Promise<string> {
@@ -189,9 +190,7 @@ test('the Sheet view draws the learner’s PDF and the highlight follows the mus
 }) => {
   test.setTimeout(90_000);
   const problems: string[] = [];
-  page.on('console', (m) => {
-    if (/content security policy|refused to/i.test(m.text())) problems.push(m.text());
-  });
+  const csp = await recordCspViolations(page);
   page.on('pageerror', (e) => problems.push(String(e)));
   const id = await addPiece(page, {
     title: 'Sheet test',
@@ -242,6 +241,7 @@ test('the Sheet view draws the learner’s PDF and the highlight follows the mus
       .toBeLessThanOrEqual(0);
   }
   expect(problems).toEqual([]);
+  expect(await csp()).toEqual([]);
 });
 
 test('bars can be adjusted, and the corrections are kept', async ({ page }) => {
@@ -267,9 +267,15 @@ test('bars can be adjusted, and the corrections are kept', async ({ page }) => {
   // The outlines are placed on the next animation frame, which a slow machine may not have drawn.
   const first = panel.locator('.ot-sheet-outline').first();
   await expect(first).toBeVisible();
-  await expect.poll(async () => (await first.boundingBox())?.width ?? 0).toBeGreaterThan(0);
-  const box = await first.boundingBox();
-  if (!box) throw new Error('No outline for the first bar');
+  // Keep the box the poll saw: an outline drawn again in between has no box for a moment.
+  let placed: { x: number; y: number; width: number; height: number } | null = null;
+  await expect
+    .poll(async () => {
+      placed = await first.boundingBox();
+      return placed?.width ?? 0;
+    })
+    .toBeGreaterThan(0);
+  const box = placed as unknown as { x: number; y: number; width: number; height: number };
   const tapFirstBar = () => page.mouse.click(box.x + box.width * 0.6, box.y + box.height / 2);
   await tapFirstBar();
   await expect(panel.locator('.ot-sheet-mark')).toBeVisible();

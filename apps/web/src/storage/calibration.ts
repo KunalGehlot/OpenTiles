@@ -24,7 +24,18 @@ export interface MicCalibration {
 
 const midiKey = (device: string) => `calibration:midi:${device || 'default'}`;
 const micKey = (device: string) => `calibration:mic:${device || 'default'}`;
-const MIC_SKIPPED = 'calibration:mic:skipped';
+// The skip list lives outside the `calibration:mic:` prefix, so no device label can collide with it.
+// Before it moved, it was stored at `calibration:mic:skipped`, which a microphone labelled
+// "skipped" shared; the old key is still read (never deleted) so nothing stored is lost.
+const MIC_SKIPPED = 'calibration:mic-skipped-list';
+const LEGACY_MIC_SKIPPED = 'calibration:mic:skipped';
+
+async function skippedList(): Promise<string[]> {
+  const current = await getSetting<string[] | null>(MIC_SKIPPED, null);
+  if (Array.isArray(current)) return current;
+  const legacy = await getSetting<unknown>(LEGACY_MIC_SKIPPED, null);
+  return Array.isArray(legacy) ? legacy.filter((x): x is string => typeof x === 'string') : [];
+}
 
 export function getMidiCalibration(device: string): Promise<MidiCalibration | null> {
   return getSetting<MidiCalibration | null>(midiKey(device), null);
@@ -34,8 +45,10 @@ export function setMidiCalibration(device: string, c: MidiCalibration): Promise<
   return setSetting(midiKey(device), c);
 }
 
-export function getMicCalibration(device: string): Promise<MicCalibration | null> {
-  return getSetting<MicCalibration | null>(micKey(device), null);
+export async function getMicCalibration(device: string): Promise<MicCalibration | null> {
+  const v = await getSetting<unknown>(micKey(device), null);
+  // Under the old scheme `calibration:mic:skipped` could hold the skip list, not a calibration.
+  return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as MicCalibration) : null;
 }
 
 export function setMicCalibration(device: string, c: MicCalibration): Promise<void> {
@@ -44,12 +57,12 @@ export function setMicCalibration(device: string, c: MicCalibration): Promise<vo
 
 /** Devices whose guided calibration the learner skipped; they are not asked again. */
 export async function micCalibrationSkipped(device: string): Promise<boolean> {
-  const list = await getSetting<string[]>(MIC_SKIPPED, []);
+  const list = await skippedList();
   return list.includes(device || 'default');
 }
 
 export async function skipMicCalibration(device: string): Promise<void> {
-  const list = await getSetting<string[]>(MIC_SKIPPED, []);
+  const list = await skippedList();
   const key = device || 'default';
   if (!list.includes(key)) await setSetting(MIC_SKIPPED, [...list, key]);
 }

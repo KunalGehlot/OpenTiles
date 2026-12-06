@@ -46,9 +46,14 @@ describe('drills in the app', () => {
     const named = loadDrill('treble.1.1.notes.8.7', true, domParser);
     const words = [...named.musicxml.matchAll(/<text>([^<]*)<\/text>/g)].map((m) => m[1] ?? '');
     expect(words).toHaveLength(32);
-    expect(new Set(words)).toEqual(
-      new Set(['Do', 'Re', 'Mi', 'Fa♯', 'Sol'].filter((w) => words?.includes(w))),
-    );
+    // The seed fixes the tune: G major from middle C, written out here as a literal.
+    expect(named.song.notes.slice(0, 8).map((n) => n.pitch)).toEqual([
+      60, 67, 66, 64, 62, 64, 66, 62,
+    ]);
+    expect(words.slice(0, 8)).toEqual(['Do', 'Sol', 'Fa♯', 'Mi', 'Re', 'Mi', 'Fa♯', 'Re']);
+    // Every label is the fixed-Do name of its own note, and nothing but those five pitches occurs.
+    const fixedDo: Record<number, string> = { 60: 'Do', 62: 'Re', 64: 'Mi', 66: 'Fa♯', 67: 'Sol' };
+    expect(words).toEqual(named.song.notes.map((n) => fixedDo[n.pitch]));
     expect(named.song.notes.map((n) => n.pitch)).toEqual(plain.song.notes.map((n) => n.pitch));
   });
 

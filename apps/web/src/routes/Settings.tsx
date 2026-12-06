@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackupSection } from '../backup/BackupSection';
-import { href } from '../lib/router';
+import { href, legalLang } from '../lib/router';
 import { customKeyboard, KEYBOARD_PRESETS } from '@opentiles/practice';
 import {
+  asAppearance,
   keyboardLabel,
   keyboardShortcuts,
   lowestKeyChoices,
@@ -21,7 +22,7 @@ import type {
 import { updateAppSettings, useAppSettings } from '../settings/store';
 import { syncServerUrl } from '../sync/config';
 import { SyncSection } from '../sync/SyncSection';
-import { language, t } from '../i18n';
+import { asLang, language, t } from '../i18n';
 import { now, unlockAudio } from '../audio/context';
 import { MidiOutInstrument } from '../audio/midi-out';
 import {
@@ -55,13 +56,16 @@ export default function Settings() {
         <Setting label={t('Language')}>
           <select
             value={settings.language}
-            onChange={(e) => set({ language: e.target.value === 'de' ? 'de' : 'en' })}
+            onChange={(e) => set({ language: asLang(e.target.value) })}
           >
             <option value="en" lang="en">
               English
             </option>
             <option value="de" lang="de">
               Deutsch
+            </option>
+            <option value="fr" lang="fr">
+              Français
             </option>
           </select>
         </Setting>
@@ -503,16 +507,15 @@ function Accessibility({
       <Setting label={t('Appearance')}>
         <select
           value={settings.appearance}
-          onChange={(e) =>
-            set({
-              appearance:
-                e.target.value === 'light' || e.target.value === 'dark' ? e.target.value : 'system',
-            })
-          }
+          onChange={(e) => set({ appearance: asAppearance(e.target.value) })}
         >
           <option value="system">{t('Same as this device')}</option>
           <option value="light">{t('Light')}</option>
           <option value="dark">{t('Dark')}</option>
+          <option value="dark-neutral">{t('Secondary dark')}</option>
+          {/* Names of colour palettes, the same in every language. */}
+          <option value="nord">Nord</option>
+          <option value="macchiato">Catppuccin Macchiato</option>
         </select>
       </Setting>
       <Toggle
@@ -646,7 +649,7 @@ function CrashReports({
         {t(
           "Off unless you switch them on. When on, an error that stops the app sends the error message and where in the app's code it happened. Titles, file names, links and email addresses are removed first, and reports are not linked to you.",
         )}{' '}
-        <a href={href({ name: 'privacy', lang: language() })}>{t('Details')}</a>.
+        <a href={href({ name: 'privacy', lang: legalLang(language()) })}>{t('Details')}</a>.
       </p>
       <Toggle
         label={t('Send anonymous crash reports')}

@@ -29,8 +29,8 @@ and track your progress. No account, no tracking, no payment. Ever.
 > **Status (November 2026): free to use at [opentiles.site](https://opentiles.site), before
 > version 1.0.** Practice in wait, listen and play-along modes with a MIDI keyboard (Chrome, Edge,
 > Firefox), the microphone or the on-screen keys; falling notes and score views; a catalogue of 81
-> reviewed public-domain pieces; your own MusicXML, MuseScore, ABC and MIDI files; English and
-> German. Still to come before 1.0: the microphone test on real pianos (listening works, but its
+> reviewed public-domain pieces; your own MusicXML, MuseScore, ABC and MIDI files; English,
+> German and French. Still to come before 1.0: the microphone test on real pianos (listening works, but its
 > thresholds are tuned on synthetic recordings so far) and a legal review. You can also
 > [run it yourself](#run-it-yourself). See [PLAN.md](PLAN.md) and the
 > [releases](https://github.com/KunalGehlot/OpenTiles/releases).
@@ -60,7 +60,7 @@ and track your progress. No account, no tracking, no payment. Ever.
 - **Works offline.** Once loaded it keeps working without a connection, and you can install it as an app.
 - **Private by design.** No account, no analytics, no cookies, no third-party requests.
 - **Accessible.** High contrast, large print, reduced motion, left-handed layout, keyboard-only use.
-- **English and German.**
+- **English, German and French.**
 
 <details>
 <summary><b>More screenshots</b></summary>

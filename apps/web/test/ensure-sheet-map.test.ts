@@ -4,7 +4,8 @@
 // (CC0).
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
-import type { SheetMap } from '@opentiles/sheet';
+import { ANALYSER_VERSION } from '@opentiles/sheet';
+import type { SheetBar, SheetMap } from '@opentiles/sheet';
 import type { Song } from '@opentiles/song-model';
 import { db } from '../src/storage/db';
 import type { SheetAttachment } from '../src/storage/db';
@@ -14,7 +15,7 @@ const found: SheetMap = {
   layout: { pages: [{ width: 595, height: 842 }], bars: [], source: 'vector' },
   barOfMeasure: [0],
   edited: false,
-  analyser: 2,
+  analyser: ANALYSER_VERSION,
   score: { notes: { n0: { staff: 2 } }, clefs: {} },
 };
 
@@ -158,5 +159,105 @@ describe('finding a sheet’s map for the practice screen (P5-18)', () => {
     release();
     await ensureSheetMap(two.id, two.sheet, song, open);
     expect(analyse).toHaveBeenCalledTimes(2);
+  });
+
+  it('matches a current map to a changed song again, without reading the PDF or keeping its hints', async () => {
+    const bar = (x: number): SheetBar => ({
+      page: 0,
+      system: 0,
+      box: { x, y: 100, width: 200, height: 80 },
+      start: 'single',
+      end: 'single',
+      heads: 1,
+    });
+    // Analysed for the one-measure song, with hints naming that song's notes.
+    const old: SheetMap = {
+      layout: { pages: [{ width: 595, height: 842 }], bars: [bar(50), bar(250)], source: 'vector' },
+      barOfMeasure: [0],
+      edited: false,
+      analyser: ANALYSER_VERSION,
+      score: { notes: { n0: { staff: 2 } }, clefs: {} },
+    };
+    const sheet: SheetAttachment = {
+      fileName: 'Grown.pdf',
+      bytes: new Uint8Array([1]),
+      addedAt: 4,
+      map: old,
+    };
+    const id = await addLibraryItem({
+      title: 'Grown',
+      fileName: 'Grown.mid',
+      format: 'midi',
+      bytes: new Uint8Array([2]),
+      song,
+      settings: { transpose: 0, swapHands: false },
+      tags: [],
+      addedAt: 4,
+      sheet,
+    });
+    // The MIDI file was replaced by a two-measure one.
+    const first = song.notes[0];
+    if (!first) throw new Error('fixture has no note');
+    const grown: Song = {
+      ...song,
+      notes: [first, { ...first, id: 'n1', pitch: 62, startBeat: 4, measureIndex: 1 }],
+      measures: [
+        { index: 0, number: '1', sourceIndex: 0, startBeat: 0, lengthBeats: 4 },
+        { index: 1, number: '2', sourceIndex: 1, startBeat: 4, lengthBeats: 4 },
+      ],
+      lengthBeats: 8,
+    };
+    analyse.mockClear();
+    const open = vi.fn(async () => ({ pdfjs: {} as never, doc: {} as never, done: () => {} }));
+    const finding = vi.fn();
+
+    const result = await ensureSheetMap(id, sheet, grown, open, { onFinding: finding });
+
+    expect(analyse).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(finding).not.toHaveBeenCalled();
+    expect(result.timing).toBeNull();
+    expect(result.map).toEqual({
+      layout: old.layout,
+      barOfMeasure: [0, 1],
+      edited: false,
+      analyser: ANALYSER_VERSION,
+    });
+    expect(result.map).not.toHaveProperty('score');
+    expect((await db.library.get(id))?.sheet?.map).toEqual(result.map);
+  });
+
+  it('uses the map saved on the item when it belongs to the same PDF as the screen’s copy', async () => {
+    const sheet: SheetAttachment = {
+      fileName: 'Saved.pdf',
+      bytes: new Uint8Array([1]),
+      addedAt: 5,
+    };
+    const id = await addLibraryItem({
+      title: 'Saved',
+      fileName: 'Saved.mid',
+      format: 'midi',
+      bytes: new Uint8Array([2]),
+      song,
+      settings: { transpose: 0, swapHands: false },
+      tags: [],
+      addedAt: 5,
+      sheet: { ...sheet, map: found },
+    });
+    analyse.mockClear();
+    const open = vi.fn(async () => ({ pdfjs: {} as never, doc: {} as never, done: () => {} }));
+    // The screen still holds the sheet as it was before the map was found.
+    expect(await ensureSheetMap(id, sheet, song, open)).toEqual({ map: found, timing: null });
+    expect(analyse).not.toHaveBeenCalled();
+
+    // A screen opened with a different PDF does not take the stored PDF's map.
+    const other: SheetAttachment = {
+      fileName: 'Other.pdf',
+      bytes: new Uint8Array([3]),
+      addedAt: 6,
+    };
+    const { timing } = await ensureSheetMap(id, other, song, open);
+    expect(analyse).toHaveBeenCalledTimes(1);
+    expect(timing).toEqual({ pages: [5], total: 5 });
   });
 });

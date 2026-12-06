@@ -45,6 +45,14 @@ const DIFF_SUBTRACT: f32 = 2.0;
 const DIFF_CLAMP_DB: f32 = 30.0;
 /// Minimum partial salience that contributes to the tuning estimate.
 const PRESENT: f32 = 0.2;
+/// Highest harmonic of an expected pitch on which a wrong-note candidate's fundamental can sit for
+/// the candidate to count as made of that pitch's harmonics (octave, twelfth, two octaves, …).
+const MAX_HARMONIC_OF: usize = 8;
+/// Weight a candidate partial keeps, as a share of its full weight, when another expected note
+/// explains it (all partials, odd partials). Unlike [`SHARED_WEIGHT`] the full weight stays in the
+/// denominator, so a candidate whose partials are all explained scores low however loud they are.
+const EXPLAINED_WEIGHT: f32 = 0.3;
+const EXPLAINED_ODD_WEIGHT: f32 = 0.1;
 
 /// Evidence for one pitch at one decision.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -183,6 +191,58 @@ impl Scorer {
             }
         }
         false
+    }
+
+    /// Whether `pitch`'s fundamental lies on a harmonic (2nd to [`MAX_HARMONIC_OF`]th) of one of
+    /// `explainers`, so that all its partials are that pitch's harmonics too.
+    pub fn is_harmonic_of(&self, pitch: u8, explainers: &[u8]) -> bool {
+        explainers.iter().any(|&q| {
+            let ratio = ((pitch as f32 - q as f32) / 12.0).exp2();
+            (2..=MAX_HARMONIC_OF).any(|h| (ratio / h as f32 - 1.0).abs() < SHARED_RATIO)
+        })
+    }
+
+    /// Scores a wrong-note candidate `pitch`: like [`Scorer::score`], except that a partial one of
+    /// `explainers` (the other expected pitches) explains keeps only a share of its weight in the
+    /// numerator but all of it in the denominator. Energy the expected notes account for is thus
+    /// not evidence that `pitch` was played, even when every partial of `pitch` is explained
+    /// because it sits on an expected note's harmonic (an octave or a twelfth above it).
+    pub fn score_candidate(
+        &self,
+        post: &Spectrum,
+        diff: &Spectrum,
+        pitch: u8,
+        explainers: &[u8],
+    ) -> PitchScore {
+        let p = pitch as usize;
+        if p >= 128 || self.counts[p] == 0 {
+            return PitchScore::default();
+        }
+        let harmonic = self.is_harmonic_of(pitch, explainers);
+        let (mut all_n, mut all_d) = (0.0f32, 0.0f32);
+        let (mut odd_n, mut odd_d) = (0.0f32, 0.0f32);
+        for n in 1..=self.counts[p] {
+            let f = self.partials[p][n - 1];
+            let base = base_weight(n) * low_frequency_weight(f);
+            let explained = harmonic || self.is_shared(f, explainers, pitch);
+            let (s, _) = self.partial_evidence(post, diff, f);
+            let keep = if explained { EXPLAINED_WEIGHT } else { 1.0 };
+            all_n += base * keep * s;
+            all_d += base;
+            if n % 2 == 1 {
+                let keep = if explained { EXPLAINED_ODD_WEIGHT } else { 1.0 };
+                odd_n += base * keep * s;
+                odd_d += base;
+            }
+        }
+        let all = ratio(all_n, all_d);
+        let odd = ratio(odd_n, odd_d);
+        PitchScore {
+            score: (all * odd).sqrt(),
+            all,
+            odd,
+            dev_cents: 0.0,
+        }
     }
 
     /// Scores `pitch` from `post` and the difference spectrum `diff` ([`Scorer::prepare`] must
