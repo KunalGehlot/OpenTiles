@@ -1311,8 +1311,16 @@ function PracticeView({
               </span>
             </>
           ) : null}
-          <span className="stat stat--ok">✓ {status.correct}</span>
-          <span className="stat stat--bad">✗ {status.wrong}</span>
+          {/* The marks are read as words: a screen reader says nothing useful for ✓ and ✗, and
+              WebKit may split a mark from its number. */}
+          <span className="stat stat--ok">
+            <span aria-hidden="true">✓ {status.correct}</span>
+            <span className="visually-hidden">{t('{n} right', { n: status.correct })}</span>
+          </span>
+          <span className="stat stat--bad">
+            <span aria-hidden="true">✗ {status.wrong}</span>
+            <span className="visually-hidden">{t('{n} wrong', { n: status.wrong })}</span>
+          </span>
         </span>
         <div className="session-bar__end">
           {midiSupported() ? (

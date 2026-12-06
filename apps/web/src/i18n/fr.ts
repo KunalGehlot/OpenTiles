@@ -221,6 +221,8 @@ export const fr: Readonly<Record<string, string>> = {
   Both: 'Les deux',
   Right: 'Droite',
   'Play other hand': 'Jouer l’autre main',
+  '{n} right': 'Justes : {n}',
+  '{n} wrong': 'Fausses : {n}',
   'Tap to start': 'Touche pour démarrer',
   'Sound paused by the device. Tap to bring it back.':
     'L’appareil a mis le son en pause. Touche l’écran pour le rétablir.',
