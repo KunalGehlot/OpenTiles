@@ -13,22 +13,65 @@
   color: var(--text);
 }
 
+/*
+ * Short and crowded windows (P5-09). The bars never shrink, so the score and the falling-notes
+ * strip share what is left. Both have a floor: the score keeps a staff's height (its host at least
+ * 110 px in the scrolling view, 100 px plus the pager in the page view) and the strip keeps a
+ * usable keyboard (150 px, up to 230 px on taller windows). The values are fluid, with no
+ * breakpoint where the room jumps. On an iPad, full screen or at a third of its width, with the
+ * app's safe-area insets, both fit without the page scrolling down to 521 px tall. When the bars
+ * alone take more than that leaves (Large print at a third of the width, the loop bar open, a
+ * Stage Manager window 450 px tall), the floors win and the page scrolls rather than the score
+ * collapsing to nothing; the real fix there is shorter bars.
+ */
 .ot-score-panel.scroll {
   flex: 0 1 auto;
+  /* The host's 110 px and the panel's border, with a few pixels to spare. */
+  min-height: 116px;
 }
 
 .ot-score-panel.page {
   flex: 1 1 0;
+  /* The host's 100 px, the pager (34 px buttons, 0.6rem padding, its border) and the panel's. */
+  min-height: calc(140px + 0.6rem);
+}
+
+/* A score written from a MIDI file has its note under the music (.ot-score-note): the floor makes
+   room for it too, one line, two at a narrow width, three at a third of an iPad (with Large print
+   and a wide system font, as on Linux CI, it takes three there). In `em`, so it grows with Large
+   print. */
+.ot-score-panel {
+  --ot-note-room: calc(0.45rem + 1.05em + 2px);
+}
+
+@media (max-width: 700px) {
+  .ot-score-panel {
+    --ot-note-room: calc(0.45rem + 2.1em + 2px);
+  }
+}
+
+@media (max-width: 420px) {
+  .ot-score-panel {
+    --ot-note-room: calc(0.45rem + 3.15em + 2px);
+  }
+}
+
+.ot-score-panel.scroll:has(> .ot-score-note) {
+  min-height: calc(116px + var(--ot-note-room));
+}
+
+.ot-score-panel.page:has(> .ot-score-note) {
+  min-height: calc(140px + 0.6rem + var(--ot-note-room));
 }
 
 /* With a score on screen the falling notes shrink to a strip above the keyboard; the strip stays
-   tall enough for the after-run summary. */
+   tall enough for the after-run summary where the window allows. */
 .ot-score-panel ~ .practice-canvas-wrap {
-  min-height: 230px;
+  min-height: clamp(150px, 30vh, 230px);
 }
 
 .ot-score-panel.page ~ .practice-canvas-wrap {
-  flex: 0 0 clamp(230px, 32vh, 320px);
+  flex: 0 1 clamp(150px, 32vh, 320px);
 }
 
 /* A sight-reading drill (P5-05): the score is what is read, so it takes the room and the canvas
@@ -39,7 +82,7 @@
 }
 
 .ot-score-panel--main ~ .practice-canvas-wrap {
-  flex: 0 0 clamp(230px, 30vh, 300px);
+  flex: 0 1 clamp(150px, 30vh, 300px);
 }
 
 .ot-score-host {
@@ -206,6 +249,8 @@
   margin: 0;
   padding: 0.15rem 0.75rem 0.3rem;
   font-size: 0.8em;
+  /* Fixed, so the room the panel keeps for it (above) holds. */
+  line-height: 1.3;
   text-align: center;
 }
 
@@ -244,15 +289,4 @@
    ♭ and ♯ the score's serif lacks (a fallback glyph left a gap: "A ♭aug"). */
 .ot-score-panel--main g.dir text {
   font-family: var(--font-sans);
-}
-
-@media (max-height: 520px) {
-  .ot-score-panel ~ .practice-canvas-wrap {
-    min-height: 150px;
-  }
-
-  .ot-score-panel.page ~ .practice-canvas-wrap,
-  .ot-score-panel--main ~ .practice-canvas-wrap {
-    flex: 0 0 clamp(150px, 32vh, 230px);
-  }
 }

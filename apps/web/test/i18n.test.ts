@@ -85,11 +85,15 @@ describe('German translation', () => {
   });
 
   it('translates and fills placeholders at run time', () => {
-    setLanguage('de');
-    expect(t('Settings')).toBe(de['Settings']);
-    expect(t('No piece matches “{query}”.', { query: 'x' })).toContain('x');
-    expect(t('a string with no translation')).toBe('a string with no translation');
-    setLanguage('en');
-    expect(t('{n} pieces found', { n: 3 })).toBe('3 pieces found');
+    try {
+      setLanguage('de');
+      expect(t('Settings')).toBe(de['Settings']);
+      expect(t('No piece matches “{query}”.', { query: 'x' })).toContain('x');
+      expect(t('a string with no translation')).toBe('a string with no translation');
+      setLanguage('en');
+      expect(t('{n} pieces found', { n: 3 })).toBe('3 pieces found');
+    } finally {
+      setLanguage('en');
+    }
   });
 });

@@ -11,7 +11,13 @@ export default defineConfig({
   testDir: 'e2e',
   timeout: 30_000,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? 'github' : 'list',
+  // A stray test.only would otherwise turn CI's run into a run of one test.
+  forbidOnly: !!process.env.CI,
+  // On CI the JSON report lists the tests that passed only on their retry (e2e/report-flaky.mjs),
+  // which the github reporter leaves green and silent.
+  reporter: process.env.CI
+    ? [['github'], ['list'], ['json', { outputFile: 'test-results/report.json' }]]
+    : 'list',
   use: {
     baseURL: `http://127.0.0.1:${port}/`,
     trace: 'retain-on-failure',

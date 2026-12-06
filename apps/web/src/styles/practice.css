@@ -539,8 +539,11 @@ label.check {
 .practice-canvas-wrap {
   position: relative;
   flex: 1;
-  /* Pixels, not rem: Large print must not take height away from the falling notes. */
-  min-height: 320px;
+  /* Pixels, not rem: Large print must not take height away from the falling notes. Fluid, with a
+     floor that keeps the keyboard playable: on a short window (Large print at 1180×521, a Stage
+     Manager window 375×600 at a third of the width) the bars take most of the height, and a fixed
+     minimum scrolled the page (P5-09). */
+  min-height: clamp(150px, 28vh, 320px);
   /* Keep the bottom keys clear of the home indicator and the sides clear of the notch when
      running as a Home Screen app. */
   margin: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -641,6 +644,31 @@ html[data-reduced-motion] .countdown__number {
   color: var(--muted);
 }
 
+/* Sound held up by the device (P5-09): a quiet line over the top of the falling notes, never in
+   the way of a tap and never moving the keyboard. */
+/* Spans the width and centres the line, so a long translation wraps only at the edges. */
+.sound-paused {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-3);
+  right: var(--space-3);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.sound-paused__text {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: var(--shadow-2);
+  font-size: var(--text-sm);
+  text-align: center;
+  color: var(--text);
+}
+
 .overlay .panel {
   width: 100%;
   max-width: 28.75rem;
@@ -651,6 +679,23 @@ html[data-reduced-motion] .countdown__number {
 
 .overlay.calibration {
   z-index: 2;
+}
+
+/* The end-of-run summary on a short window (P5-09). Beside a score the strip above the keyboard is
+   150–230 px tall there, and the falling notes alone are not much taller: the summary had to be
+   scrolled inside it to be read. On a window at most 800 px tall it covers the whole practice
+   screen instead, the bars too, and scrolls only if the window cannot hold it; its own buttons
+   (Play again, another piece) are the way on from it. A taller window keeps it over the falling
+   notes, so the hardest bars marked on the score (P1-24) stay in view. */
+@media (max-height: 800px) {
+  .practice-canvas-wrap > .overlay:has(> .summary) {
+    position: fixed;
+    z-index: 15;
+    padding: max(var(--space-4), env(safe-area-inset-top))
+      max(var(--space-4), env(safe-area-inset-right))
+      max(var(--space-4), env(safe-area-inset-bottom))
+      max(var(--space-4), env(safe-area-inset-left));
+  }
 }
 
 .session-message {
@@ -867,10 +912,6 @@ html[data-left-handed] .bar .popover--start .popover__panel {
   .session-bar .stats {
     gap: var(--space-2);
   }
-
-  .practice-canvas-wrap {
-    min-height: 200px;
-  }
 }
 
 @media (max-width: 520px) {
@@ -916,10 +957,6 @@ html[data-left-handed] .bar .popover--start .popover__panel {
 }
 
 @media (max-height: 520px) {
-  .practice-canvas-wrap {
-    min-height: 150px;
-  }
-
   /* A short landscape window keeps its height for the notes. */
   .overview {
     display: none;

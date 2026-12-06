@@ -68,7 +68,8 @@ export class MicInput implements InputAdapter {
   private detector: MicDetector | null = null;
   private stream: MediaStream | null = null;
   private generation = -1;
-  private pendingExpected: number[] | null = null;
+  /** The notes last asked for, sent again to every detector start() makes. */
+  private expected: number[] | null = null;
   private context: AudioContext | null = null;
   private meter: { source: MediaStreamAudioSourceNode; analyser: AnalyserNode } | null = null;
   private meterBuffer: Float32Array<ArrayBuffer> | null = null;
@@ -95,15 +96,13 @@ export class MicInput implements InputAdapter {
         }
       }
     };
-    if (this.pendingExpected) this.setExpected(this.pendingExpected);
+    if (this.expected) this.setExpected(this.expected);
   }
 
   /** Tells the detector which pitches to listen for next (score-informed detection). */
   setExpected(pitches: readonly number[]): void {
-    if (!this.detector) {
-      this.pendingExpected = [...pitches];
-      return;
-    }
+    this.expected = [...pitches];
+    if (!this.detector) return;
     this.generation = this.detector.setExpected(pitches);
   }
 

@@ -1,6 +1,6 @@
 // The on-screen and computer keys: a key pressed before sound has started waits for it, and its
 // release waits with it.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TouchInput } from '../src/input/touch-input';
 
 function keys() {
@@ -60,5 +60,62 @@ describe('touch input', () => {
     expect(log).toEqual(['on 62']);
     input.release(62);
     expect(log).toEqual(['on 62', 'off 62']);
+  });
+});
+
+describe('the computer keyboard', () => {
+  /** A window that delivers key events and focus loss, as the browser's does. */
+  function typing() {
+    const win = Object.assign(new EventTarget(), { closest: () => null });
+    vi.stubGlobal('window', win);
+    const { input, log } = keys();
+    void input.start();
+    const key = (type: 'keydown' | 'keyup', code: string) =>
+      win.dispatchEvent(
+        Object.assign(new Event(type), {
+          code,
+          repeat: false,
+          metaKey: false,
+          ctrlKey: false,
+          altKey: false,
+        }),
+      );
+    return { win, input, log, key };
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('lets go of the note a key played, even after the octave changed', () => {
+    const { input, log, key } = typing();
+    key('keydown', 'KeyA');
+    key('keydown', 'KeyX'); // an octave up
+    key('keyup', 'KeyA');
+    expect(log).toEqual(['on 60', 'off 60']);
+    key('keydown', 'KeyA');
+    expect(log.at(-1)).toBe('on 72');
+    input.stop();
+  });
+
+  it('lets go of held keys when the window loses focus, and plays them again after', () => {
+    const { win, input, log, key } = typing();
+    key('keydown', 'KeyA');
+    key('keydown', 'KeyD');
+    // Cmd-Tab: the keyups go to another app.
+    win.dispatchEvent(new Event('blur'));
+    expect(log).toEqual(['on 60', 'on 64', 'off 60', 'off 64']);
+    key('keyup', 'KeyA'); // a late keyup releases nothing twice
+    key('keydown', 'KeyA');
+    expect(log).toEqual(['on 60', 'on 64', 'off 60', 'off 64', 'on 60']);
+    input.stop();
+  });
+
+  it('releaseAll lets go of every held key once', () => {
+    const { input, log, key } = typing();
+    key('keydown', 'KeyS');
+    input.releaseAll();
+    input.releaseAll();
+    expect(log).toEqual(['on 62', 'off 62']);
+    input.stop();
   });
 });

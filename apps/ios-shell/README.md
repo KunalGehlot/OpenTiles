@@ -22,8 +22,8 @@ PLAN.md task **P3-01**.
 | `ios/App/App/Info.plist`                  | Includes the microphone and Bluetooth usage texts                                              |
 | `plugins/core-midi/`                      | The CoreMIDI plugin, workspace package `@opentiles/capacitor-core-midi`                        |
 | `plugins/core-midi/ios/Sources/`          | Swift: `CoreMidiPlugin` (bridge), `MidiSession` (CoreMIDI), `UniversalPacket` (parsing, clock) |
-| `plugins/core-midi/ios/Tests/`            | XCTest for the message parser and clock                                                        |
-| `ios/App/AppUITests/`                     | UI tests: the app starts and the web app's pages open in its WebView (PLAN.md P3-10)           |
+| `plugins/core-midi/ios/Tests/`            | XCTest: the message parser and clock, the packet walk, and the plugin's bridge methods         |
+| `ios/App/AppUITests/`                     | UI tests: pages open, the lit keys move wait mode on, rotation, the Score view (P3-10)         |
 | `plugins/core-midi/src/`                  | The plugin's TypeScript definitions and `registerPlugin()` call                                |
 | `scripts/render-assets.py`                | Renders the app icon and launch image from `apps/web/public/icon.svg`                          |
 | `scripts/build.sh`                        | `pnpm ipa` (unsigned `build/OpenTiles.ipa`) and `pnpm device` (sign and install on an iPad)    |
@@ -96,7 +96,13 @@ Signing in Xcode with a free Apple ID usually fails on the bundle identifier `or
   App scheme and press ⌘U, or run
   `xcodebuild test -project ios/App/App.xcodeproj -scheme App -destination 'platform=iOS Simulator,name=<an iPad>' CODE_SIGNING_ALLOWED=NO`.
   They find the page's headings, links and texts through accessibility, so a renamed label in the
-  web app needs the same change in `AppUITests.swift` (the e2e tests use the same labels).
+  web app needs the same change in `AppUITests.swift` (the e2e tests use the same labels). They
+  also tap the keys a drill lights (found on a screenshot of the keyboard), turn the iPad between
+  portrait and landscape, and check that the Score view engraves the piece.
+- **Bridge contract:** `node --test scripts/event-contract.test.mjs` checks that the plugin's Swift
+  code, its TypeScript definitions and the web app agree on methods, events and payload keys.
+  CoreMIDI's virtual sources cannot be made in the simulator, so notes from a real keyboard are on
+  PLAN.md's iPad device checklist.
 
 The scripts run `cap telemetry off` first: the Capacitor CLI otherwise sends usage data (including
 the app ID) when it runs in an interactive terminal.

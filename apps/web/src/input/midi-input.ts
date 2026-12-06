@@ -16,7 +16,14 @@ export { pickOutput };
 /** What the practice screen needs from a MIDI keyboard, wherever its notes come from. */
 export interface MidiKeyboardInput extends InputAdapter {
   onRelease: (pitch: number, time: number) => void;
+  /**
+   * Keys still down on a keyboard that went away (unplugged, switched off, a Bluetooth one out of
+   * range): their note-offs will never come. Each is let go at `time`; by default through
+   * `onRelease`.
+   */
+  onKeysLost: (pitches: number[], time: number) => void;
   onDevicesChanged: (names: string[]) => void;
+  /** The keyboards connected now; one that went away is gone from here even if still listed. */
   readonly deviceNames: string[];
   /** MIDI outputs the app can play its notes on (Settings → MIDI keyboard). */
   readonly outputNames: string[];
@@ -26,6 +33,26 @@ export interface MidiKeyboardInput extends InputAdapter {
 
 export function webMidiSupported(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.requestMIDIAccess === 'function';
+}
+
+/**
+ * True when a key on a MIDI keyboard may bring back sound on this device that iPadOS or the browser
+ * held up, without a tap. In the iPad app always: its web view lets audio start without a gesture
+ * (Capacitor sets no media types requiring user action), and a learner playing only the keyboard may
+ * never touch the screen. In a browser only with Web MIDI and once the page has been used, as the
+ * keyboard that connects by itself (P6-19); Safari has no Web MIDI, so never there.
+ */
+export function midiKeyMayResumeSound(env: {
+  native: boolean;
+  webMidi: boolean;
+  hasBeenActive: boolean;
+}): boolean {
+  return env.native || (env.webMidi && env.hasBeenActive);
+}
+
+/** Ports that are there now. Chrome and Firefox may keep an unplugged port listed as disconnected. */
+function connected<P extends MIDIPort>(ports: Iterable<P>): P[] {
+  return [...ports].filter((p) => p.state !== 'disconnected');
 }
 
 /** True when a MIDI keyboard can be used: CoreMIDI in the iPad app, Web MIDI in a browser. */
@@ -212,8 +239,8 @@ export async function midiOutputPort(name = ''): Promise<MidiOutputPort | null> 
   if (!webMidiSupported()) return null;
   const access = await midiAccess();
   const label = (p: MIDIPort) => p.name ?? 'MIDI device';
-  const outputs = [...access.outputs.values()];
-  const pick = pickOutput(outputs.map(label), [...access.inputs.values()].map(label), name);
+  const outputs = connected(access.outputs.values());
+  const pick = pickOutput(outputs.map(label), connected(access.inputs.values()).map(label), name);
   const port = outputs.find((o) => label(o) === pick);
   if (!port || pick === null) return null;
   return {
@@ -270,8 +297,13 @@ export class MidiInput implements MidiKeyboardInput {
   readonly source = 'midi' as const;
   onNote: (event: NoteEvent) => void = () => {};
   onRelease: (pitch: number, time: number) => void = () => {};
+  onKeysLost: (pitches: number[], time: number) => void = (pitches, time) => {
+    for (const pitch of pitches) this.onRelease(pitch, time);
+  };
   onDevicesChanged: (names: string[]) => void = () => {};
   private access: MIDIAccess | null = null;
+  /** The keys down on each port (by id: two keyboards of one model share a name). */
+  private readonly down = new Map<string, Set<number>>();
   // Listeners, not onmidimessage: the access and its ports are shared with every other screen.
   private readonly onMidiMessage = (e: Event) => this.onMessage(e as MIDIMessageEvent);
   private readonly onStateChange = () => this.attach();
@@ -286,17 +318,17 @@ export class MidiInput implements MidiKeyboardInput {
 
   get deviceNames(): string[] {
     if (!this.access) return [];
-    return [...this.access.inputs.values()].map((i) => i.name ?? 'MIDI device');
+    return connected(this.access.inputs.values()).map((i) => i.name ?? 'MIDI device');
   }
 
   get outputNames(): string[] {
     if (!this.access) return [];
-    return [...this.access.outputs.values()].map((o) => o.name ?? 'MIDI device');
+    return connected(this.access.outputs.values()).map((o) => o.name ?? 'MIDI device');
   }
 
   output(name = ''): MidiSink | null {
     if (!this.access) return null;
-    const outputs = [...this.access.outputs.values()];
+    const outputs = connected(this.access.outputs.values());
     const pick = pickOutput(this.outputNames, this.deviceNames, name);
     const port = outputs.find((o) => (o.name ?? 'MIDI device') === pick);
     return port ? sinkFor(port) : null;
@@ -309,9 +341,23 @@ export class MidiInput implements MidiKeyboardInput {
       input.addEventListener('midimessage', this.onMidiMessage);
       // A listener opens the port in Chrome; open it explicitly for other browsers. Ports are
       // never closed: in Firefox that would close the device for the whole page.
-      if (input.connection !== 'open') void input.open().catch(() => {});
+      if (input.connection !== 'open' && input.state !== 'disconnected') {
+        void input.open().catch(() => {});
+      }
     }
+    this.letGoOfLostKeys();
     this.onDevicesChanged(this.deviceNames);
+  }
+
+  /** A keyboard unplugged with keys down sends no note-offs: its keys, and only its, are let go. */
+  private letGoOfLostKeys(): void {
+    if (!this.access) return;
+    const here = new Set(connected(this.access.inputs.values()).map((i) => i.id));
+    for (const [id, pitches] of this.down) {
+      if (here.has(id)) continue;
+      this.down.delete(id);
+      if (pitches.size > 0) this.onKeysLost([...pitches], now());
+    }
   }
 
   private onMessage(e: MIDIMessageEvent): void {
@@ -322,10 +368,16 @@ export class MidiInput implements MidiKeyboardInput {
     const localNow = performance.now() / 1000;
     const stamp = e.timeStamp / 1000;
     const time = Math.abs(localNow - stamp) < 1 ? audioTimeOf(stamp, localNow, now()) : now();
+    const port = (e.currentTarget ?? e.target) as MIDIInput | null;
+    const id = port?.id ?? '';
+    let down = this.down.get(id);
+    if (!down) this.down.set(id, (down = new Set()));
     if (message.on) {
       const { pitch, velocity } = message;
+      down.add(pitch);
       this.onNote({ pitch, time, velocity, confidence: 1, source: 'midi' });
     } else {
+      down.delete(message.pitch);
       this.onRelease(message.pitch, time);
     }
   }
@@ -338,5 +390,6 @@ export class MidiInput implements MidiKeyboardInput {
     }
     this.access.removeEventListener('statechange', this.onStateChange);
     this.access = null;
+    this.down.clear();
   }
 }

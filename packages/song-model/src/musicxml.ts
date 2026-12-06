@@ -237,7 +237,10 @@ export function parseMusicXml(xml: string, options: MusicXmlOptions = {}): Song 
           }
           case 'note': {
             const index = noteIndex++;
-            if (child(el, 'grace') || child(el, 'cue')) break;
+            // Grace notes take no time (MusicXML gives them no <duration>; one written anyway is
+            // ignored). Cue notes are silent but do carry a <duration> and occupy their voice, so
+            // they move the position on like a rest and are never asked for.
+            if (child(el, 'grace')) break;
             const dur = (num(child(el, 'duration')) ?? 0) / divisions;
             const isChord = child(el, 'chord') !== undefined;
             const onset = isChord ? lastOnset : pos;
@@ -247,7 +250,7 @@ export function parseMusicXml(xml: string, options: MusicXmlOptions = {}): Song 
             }
             maxPos = Math.max(maxPos, pos, onset + dur);
             const pitchEl = child(el, 'pitch');
-            if (!pitchEl || dur <= 0) break;
+            if (!pitchEl || dur <= 0 || child(el, 'cue')) break;
             const midi = stepToMidi(
               text(child(pitchEl, 'step')) ?? '',
               num(child(pitchEl, 'alter')) ?? 0,
@@ -287,8 +290,14 @@ export function parseMusicXml(xml: string, options: MusicXmlOptions = {}): Song 
             break;
           case 'direction': {
             const bpm = parseTempo(el);
-            if (bpm !== undefined) raw.tempos.push({ posBeats: pos, bpm });
-            const offset = (num(child(el, 'offset')) ?? 0) / divisions;
+            const offsetEl = child(el, 'offset');
+            const offset = (num(offsetEl) ?? 0) / divisions;
+            // MusicXML 4.0: an offset moves the sound only when it says sound="yes"; otherwise it
+            // is a notation shift and the tempo takes effect where the direction stands.
+            if (bpm !== undefined) {
+              const shift = offsetEl?.getAttribute('sound') === 'yes' ? offset : 0;
+              raw.tempos.push({ posBeats: Math.max(0, pos + shift), bpm });
+            }
             for (const p of parsePedals(el))
               raw.pedals.push({ posBeats: Math.max(0, pos + offset), ...p });
             const staff = num(child(el, 'staff'));

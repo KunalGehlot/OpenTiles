@@ -158,12 +158,8 @@ public class CoreMidiPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         let created = try MidiSession(
             onNote: { [weak self] note, time in
-                self?.emit(note.isOn ? "noteOn" : "noteOff", [
-                    "pitch": Int(note.pitch),
-                    "velocity": Int(note.velocity),
-                    "channel": Int(note.channel),
-                    "time": time
-                ])
+                let event = CoreMidiPlugin.noteEvent(note, time: time)
+                self?.emit(event.name, event.data)
             },
             onSources: { [weak self] sources in
                 self?.emit("devicesChanged", ["sources": sources.map { $0.json }])
@@ -176,9 +172,20 @@ public class CoreMidiPlugin: CAPPlugin, CAPBridgedPlugin {
         return created
     }
 
+    /// The event a note becomes in JavaScript: 'noteOn' or 'noteOff' with MidiNoteEvent in
+    /// src/definitions.ts. Whole numbers go over as Int, which the web app checks for.
+    static func noteEvent(_ note: MidiNote, time: Double) -> (name: String, data: [String: Any]) {
+        (note.isOn ? "noteOn" : "noteOff", [
+            "pitch": Int(note.pitch),
+            "velocity": Int(note.velocity),
+            "channel": Int(note.channel),
+            "time": time
+        ])
+    }
+
     /// notifyListeners reads the listener table that addListener and removeListener change on the
     /// bridge's queue, so events are posted from that queue rather than from CoreMIDI's thread.
-    private func emit(_ event: String, _ data: [String: Any]) {
+    func emit(_ event: String, _ data: [String: Any]) {
         let queue = (bridge as? CapacitorBridge)?.dispatchQueue ?? DispatchQueue.main
         queue.async { [weak self] in
             self?.notifyListeners(event, data: data)

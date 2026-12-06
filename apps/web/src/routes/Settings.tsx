@@ -3,6 +3,7 @@ import { BackupSection } from '../backup/BackupSection';
 import { href } from '../lib/router';
 import { customKeyboard, KEYBOARD_PRESETS } from '@opentiles/practice';
 import {
+  asAppearance,
   keyboardLabel,
   keyboardShortcuts,
   lowestKeyChoices,
@@ -503,16 +504,15 @@ function Accessibility({
       <Setting label={t('Appearance')}>
         <select
           value={settings.appearance}
-          onChange={(e) =>
-            set({
-              appearance:
-                e.target.value === 'light' || e.target.value === 'dark' ? e.target.value : 'system',
-            })
-          }
+          onChange={(e) => set({ appearance: asAppearance(e.target.value) })}
         >
           <option value="system">{t('Same as this device')}</option>
           <option value="light">{t('Light')}</option>
           <option value="dark">{t('Dark')}</option>
+          <option value="dark-neutral">{t('Secondary dark')}</option>
+          {/* Names of colour palettes, the same in every language. */}
+          <option value="nord">Nord</option>
+          <option value="macchiato">Catppuccin Macchiato</option>
         </select>
       </Setting>
       <Toggle

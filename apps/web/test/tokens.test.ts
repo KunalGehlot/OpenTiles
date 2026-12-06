@@ -51,7 +51,13 @@ function parseBlocks(source: string): Block[] {
       for (const d of (m[2] ?? '').matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
         tokens[d[1] as string] = (d[2] as string).trim();
       }
-      blocks.push({ media, selector: (m[1] ?? '').trim(), tokens });
+      // Prettier spreads a long selector list over several lines: read it as one.
+      const selector = (m[1] ?? '')
+        .replace(/\s+/g, ' ')
+        .replace(/\(\s+/g, '(')
+        .replace(/\s+\)/g, ')')
+        .trim();
+      blocks.push({ media, selector, tokens });
     }
     ruleBody.lastIndex = 0;
   };
@@ -76,12 +82,20 @@ const SYSTEM_DARK = ":root:where(:not([data-theme='light']))";
 const CHOSEN_DARK = ":root:where([data-theme='dark'])";
 const HC = 'html[data-high-contrast]';
 const HC_SYSTEM_DARK = "html[data-high-contrast]:where(:not([data-theme='light']))";
-const HC_CHOSEN_DARK = "html[data-high-contrast]:where([data-theme='dark'])";
+// The other dark themes (dark-neutral, nord, macchiato) each set every colour on top of light, and
+// high contrast takes the same dark values whichever dark theme is chosen.
+const THEMES = ['dark-neutral', 'nord', 'macchiato'] as const;
+const DARK_THEMES = ['dark', ...THEMES].map((t) => `[data-theme='${t}']`).join(', ');
+const HC_CHOSEN_DARK = `html[data-high-contrast]:where(${DARK_THEMES})`;
 
 const light: Tokens = find(':root', null);
 const dark: Tokens = { ...light, ...find(SYSTEM_DARK, DARK) };
 const hcLight: Tokens = { ...light, ...find(HC, null) };
 const hcDark: Tokens = { ...dark, ...find(HC, null), ...find(HC_SYSTEM_DARK, DARK) };
+const themes = THEMES.map((name): [string, Tokens] => [
+  name,
+  { ...light, ...find(`:root:where([data-theme='${name}'])`, null) },
+]);
 describe('dark chosen in Settings (P5-09)', () => {
   it('has the same colours as the device’s dark mode, in full', () => {
     expect(find(CHOSEN_DARK, null)).toEqual(find(SYSTEM_DARK, DARK));
@@ -94,7 +108,19 @@ const SETS: [string, Tokens][] = [
   ['dark', dark],
   ['high contrast', hcLight],
   ['high contrast (dark)', hcDark],
+  ...themes,
 ];
+
+describe('the other dark themes', () => {
+  it('each set every colour the dark set changes, so none shows a light value', () => {
+    const darkNames = Object.keys(find(SYSTEM_DARK, DARK)).sort();
+    for (const name of THEMES) {
+      expect(Object.keys(find(`:root:where([data-theme='${name}'])`, null)).sort(), name).toEqual(
+        darkNames,
+      );
+    }
+  });
+});
 
 type Rgba = [number, number, number, number];
 
@@ -196,14 +222,117 @@ const MARK_PAIRS: [fg: string, bg: string][] = [
   ['--room-ivory', '--roll-paper'],
 ];
 
+/**
+ * Names that every set shares and no theme overrides: type, spacing, shape, motion and layout.
+ * Written out here, not derived from the stylesheet, so a new `:root` token has to be put in one
+ * list or the other on purpose.
+ */
+const SHARED_EVERYWHERE = [
+  '--font-sans',
+  '--font-serif',
+  '--font-mono',
+  '--text-xs',
+  '--text-sm',
+  '--text-md',
+  '--text-lg',
+  '--text-xl',
+  '--text-2xl',
+  '--text-3xl',
+  '--leading',
+  '--leading-tight',
+  '--space-1',
+  '--space-2',
+  '--space-3',
+  '--space-4',
+  '--space-5',
+  '--space-6',
+  '--space-7',
+  '--radius-sm',
+  '--radius',
+  '--radius-lg',
+  '--ease',
+  '--dur-1',
+  '--dur-2',
+  '--dur-3',
+  '--page-width',
+  '--measure',
+  '--edge-start',
+  '--edge-end',
+  '--tap',
+  '--tap-sm',
+];
+
+/** Colours the dark sets leave as they are: the music room is dark in every theme. */
+const SAME_IN_DARK = [
+  '--roll-paper',
+  '--roll-edge',
+  '--roll-hole',
+  '--roll-lit',
+  '--roll-ink',
+  '--brass',
+  '--brass-hover',
+  '--brass-wide',
+  '--brass-hover-wide',
+  '--key-lit',
+  '--room-ivory',
+  '--room-ebony',
+  '--room-text',
+  '--room-muted',
+  '--room-line',
+  '--room-hover',
+  '--room-on-gold',
+  '--switch-thumb',
+];
+
+/** Kept as they are in high contrast: the shadows and the Player's generated covers. */
+const SAME_IN_HC = [
+  '--shadow-1',
+  '--shadow-2',
+  '--shadow-3',
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `--cover-${n}`),
+  '--on-cover',
+];
+
+const rootNames = Object.keys(light);
+const without = (names: string[], ...drop: string[][]) =>
+  names.filter((n) => !drop.some((d) => d.includes(n)));
+const missingFrom = (required: string[], block: Tokens) => required.filter((n) => !(n in block));
+
 describe('design tokens', () => {
-  it('defines the same names in every set, with plain colours the canvas can read', () => {
-    const colourNames = Object.keys(light).filter((n) => /^--(?!font|text-|leading)/.test(n));
-    for (const [label, set] of SETS) {
-      for (const name of colourNames) {
-        expect(set[name], `${label}: ${name}`).toBeDefined();
-      }
+  it('has every name the lists below treat as shared in :root', () => {
+    for (const name of [...SHARED_EVERYWHERE, ...SAME_IN_DARK, ...SAME_IN_HC]) {
+      expect(rootNames, name).toContain(name);
     }
+  });
+
+  it('has the dark sets, as written in the stylesheet, override every colour that is not shared', () => {
+    const required = without(rootNames, SHARED_EVERYWHERE, SAME_IN_DARK);
+    expect(missingFrom(required, find(SYSTEM_DARK, DARK))).toEqual([]);
+    expect(missingFrom(required, find(CHOSEN_DARK, null))).toEqual([]);
+  });
+
+  it('has high contrast, as written in the stylesheet, override every colour that is not shared', () => {
+    const required = without(rootNames, SHARED_EVERYWHERE, SAME_IN_HC);
+    expect(missingFrom(required, find(HC, null))).toEqual([]);
+  });
+
+  it('defines no name in a theme block that :root lacks', () => {
+    const themeBlocks: [string, Tokens][] = [
+      ['dark', find(SYSTEM_DARK, DARK)],
+      ['dark chosen', find(CHOSEN_DARK, null)],
+      ['high contrast', find(HC, null)],
+      ['high contrast dark', find(HC_SYSTEM_DARK, DARK)],
+      ['high contrast dark chosen', find(HC_CHOSEN_DARK, null)],
+    ];
+    for (const [label, tokens] of themeBlocks) {
+      expect(
+        Object.keys(tokens).filter((n) => !rootNames.includes(n)),
+        label,
+      ).toEqual([]);
+    }
+  });
+
+  it('reads the colours the canvas needs as plain colours in every set', () => {
     for (const name of [
       '--bg',
       '--surface',

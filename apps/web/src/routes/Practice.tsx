@@ -40,7 +40,16 @@ import type {
   ScaleStats,
 } from '@opentiles/practice';
 import type { ScoreHints, Song } from '@opentiles/song-model';
-import { audioContext, audioStarted, now, unlockAudio } from '../audio/context';
+import {
+  audioContext,
+  audioStarted,
+  clockSwitches,
+  now,
+  onSoundChange,
+  soundPaused,
+  unlockAudio,
+  whileSoundRuns,
+} from '../audio/context';
 import { MidiOutInstrument, playbackInstrument, SentNotes } from '../audio/midi-out';
 import { playsOn, playsOnMessage, playsOnUnavailableHint } from '../audio/plays-on';
 import { synthFor } from '../audio/synth';
@@ -53,12 +62,14 @@ import {
   midiUnavailableMessage,
   midiUnavailableReason,
   midiAllowed,
+  midiKeyMayResumeSound,
   midiWaitingMessage,
   pickOutput,
   startMidiInput,
   webMidiSupported,
 } from '../input/midi-input';
 import type { MidiKeyboardInput } from '../input/midi-input';
+import { nativeMidiAvailable } from '../input/native-midi-input';
 import type { MicInput } from '../input/mic-input';
 import { TouchInput } from '../input/touch-input';
 import { href, navigate } from '../lib/router';
@@ -139,6 +150,7 @@ import { songWithPedals } from '../library/pedals';
 import type { SheetAttachment } from '../storage/db';
 import { hitTest, rangeFor } from '../views/keyboard';
 import type { KeysToDraw } from '../views/keyboard';
+import { endPointer, HeldPointers } from '../views/held-pointers';
 import { LoopDrag } from '../views/loop-drag';
 import { PracticeRenderer, spellKey } from '../views/renderer';
 import { PracticeSession } from '../views/session';
@@ -487,7 +499,7 @@ function PracticeView({
         : { ...rangeFor(prepared.played.notes.map((n) => n.pitch)), fixed: false },
     [range, prepared],
   );
-  const [session] = useState(() => new PracticeSession(prepared.played, now));
+  const [session] = useState(() => new PracticeSession(prepared.played, now, null, clockSwitches));
   const [status, setStatus] = useState<SessionStatus>(() => session.status());
 
   // A MIDI piece with the learner's PDF: the PDF is read in the background whichever view is
@@ -543,6 +555,8 @@ function PracticeView({
   const [inputError, setInputError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [midiWaiting, setMidiWaiting] = useState(false);
+  // Sound on this device had started and the device holds it up (iPadOS: Siri, a call, the lock).
+  const [soundHeldUp, setSoundHeldUp] = useState(false);
   const [showLoop, setShowLoop] = useState(false);
   const [midiCalibrating, setMidiCalibrating] = useState(false);
   const [micCalibrating, setMicCalibrating] = useState<MicInput | null>(null);
@@ -550,7 +564,7 @@ function PracticeView({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<PracticeRenderer | null>(null);
   const touch = useRef(new TouchInput());
-  const pointers = useRef(new Map<number, number>());
+  const [held] = useState(() => new HeldPointers((pitch) => touch.current.release(pitch)));
   const [loopDrag] = useState(() => new LoopDrag(session, () => rendererRef.current));
   const [chosenView, setView] = usePracticeView(notation, sheet !== undefined);
   // The page view shows the whole drill at once, so the learner can read ahead; a chord or scale
@@ -651,6 +665,7 @@ function PracticeView({
     // note. The count-in's opening waits while it could not be heard.
     session.countIn = !drill || (drill.kind !== 'sight' && drill.prefs.pace === 'tempo');
     session.soundReady = () => audioStarted() || keyboardOut.current !== null || soundTried.current;
+    session.soundHeld = soundPaused;
     // Start from the learner's last choices.
     session.setMode(prefs.mode);
     session.setHands(startHands);
@@ -661,14 +676,14 @@ function PracticeView({
     keys.onNote = (e) => session.input(e);
     keys.onRelease = (p, time) => session.release(p, time);
     void keys.start();
-    const activePointers = pointers.current;
     return () => {
       unsubscribe();
-      activePointers.clear();
+      // A finger still down would otherwise never let its key go.
+      held.releaseAll();
       keys.stop();
       session.stop();
     };
-  }, [session, progressKey, prefs, startHands, drill, remember]);
+  }, [session, held, progressKey, prefs, startHands, drill, remember]);
 
   // Endless drills (P5-05): a new one follows a finished one after a moment to see the result.
   const finished = status.finished;
@@ -728,36 +743,36 @@ function PracticeView({
     session.touch = settings.touch;
   }, [session, settings.touch]);
 
-  const releaseAllPointers = useCallback(() => {
-    for (const pitch of pointers.current.values()) touch.current.release(pitch);
-    pointers.current.clear();
-  }, []);
-
   // Leaving the page or hiding it ends the run, so nothing keeps sounding on a MIDI keyboard
   // (P6-02): notes stamped ahead may lose their note-offs once the page is gone, and a hidden tab
-  // draws no frames, so the piece would stop there anyway. Returning to the page resumes an
-  // iOS-interrupted AudioContext.
+  // draws no frames, so the piece would stop there anyway. Every key still down is let go too: its
+  // finger, keyup or note-off may never reach a hidden page, and the key would stay lit (P5-09).
+  // Coming back resumes nothing by itself: Safari allows that only from a tap, and the next tap or
+  // key does it (audioStarted() turns false while iPadOS interrupts the sound; in the iPad app a
+  // MIDI key does it too).
   useEffect(() => {
-    const onVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        releaseAllPointers();
-        session.stop();
-      } else if (document.visibilityState === 'visible') {
-        const ctx = audioContext();
-        if (ctx && !audioStarted()) void ctx.resume().catch(() => {});
-      }
-    };
-    const onPageHide = () => {
-      releaseAllPointers();
+    const leave = () => {
+      held.releaseAll();
+      touch.current.releaseAll();
+      session.releaseAll();
       session.stop();
     };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') leave();
+    };
+    // A finger lifted where the screen no longer hears it (its capture lost with a removed node).
+    const onPointerEnd = (e: PointerEvent) => held.end(e.pointerId);
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pointerup', onPointerEnd, true);
+    window.addEventListener('pointercancel', onPointerEnd, true);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pointerup', onPointerEnd, true);
+      window.removeEventListener('pointercancel', onPointerEnd, true);
     };
-  }, [session, releaseAllPointers]);
+  }, [session, held]);
 
   // A new keyboard size or fingering: the same piece with other pitches or fingers.
   useEffect(() => {
@@ -873,7 +888,9 @@ function PracticeView({
   // The keyboard needs no sound on this device: its part plays even before the browser lets this
   // device sound (wait mode on a MIDI keyboard may never see a tap or a click).
   const applySound = (ctx: AudioContext | null) => {
-    const device = ctx ? synthFor(ctx) : null;
+    // Held back while iPadOS holds this device's sound up: notes handed over then would all sound
+    // at once when it comes back (P5-09). A MIDI keyboard's own sound plays on.
+    const device = ctx ? whileSoundRuns(synthFor(ctx)) : null;
     // A keyboard that has just connected is not on the screen yet; its own lists say where it plays.
     const input = midiInUse.current;
     const to =
@@ -973,6 +990,55 @@ function PracticeView({
     };
   });
 
+  // The on-screen and computer keys are wired (the session effect above ran first): tests wait for
+  // this rather than for the first frame drawn.
+  useEffect(() => {
+    wrapRef.current?.setAttribute('data-ready', '');
+  }, []);
+
+  // A quiet line while the device holds sound up, gone once it runs again. The context says when it
+  // changes; WebKit may not say so on coming back to the page, so that is checked too.
+  useEffect(() => {
+    const update = () => setSoundHeldUp(soundPaused());
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') update();
+    };
+    const off = onSoundChange(update);
+    document.addEventListener('visibilitychange', onVisibility);
+    update();
+    return () => {
+      off();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+  // WebKit may also let sound run again without a statechange: while the line shows, look again now
+  // and then so it never stays after the sound is back.
+  useEffect(() => {
+    if (!soundHeldUp) return;
+    const timer = window.setInterval(() => setSoundHeldUp(soundPaused()), 1000);
+    return () => window.clearInterval(timer);
+  }, [soundHeldUp]);
+
+  // A key on the MIDI keyboard brings back sound the device held up, where that needs no tap: in the
+  // iPad app (a learner on the keyboard alone may never touch the screen, and the practice clock
+  // would stand still meanwhile), and in a browser with Web MIDI once the page has been used (P6-19).
+  // One try at a time: keys come fast, and each try may wait up to two seconds.
+  const keyResume = useRef<Promise<void> | null>(null);
+  const resumeFromKey = () => {
+    if (keyResume.current || !soundPaused()) return;
+    const may = midiKeyMayResumeSound({
+      native: nativeMidiAvailable(),
+      webMidi: webMidiSupported(),
+      hasBeenActive: navigator.userActivation?.hasBeenActive ?? false,
+    });
+    if (!may) return;
+    keyResume.current = ensureAudio()
+      .catch(() => {})
+      .finally(() => {
+        keyResume.current = null;
+      });
+  };
+
   const toggle = async () => {
     // Stopping needs no sound, so it never waits for the browser to start audio (which can take
     // up to two seconds where it never starts): the keyboard and the screen stop at once.
@@ -1009,7 +1075,7 @@ function PracticeView({
       return;
     }
     (e.target as Element).setPointerCapture?.(e.pointerId);
-    pointers.current.set(e.pointerId, pitch);
+    held.down(e.pointerId, pitch);
     touch.current.press(pitch);
   };
   const canvasY = (e: React.PointerEvent) =>
@@ -1018,20 +1084,10 @@ function PracticeView({
     if (loopDrag.dragging) loopDrag.move(e.pointerId, canvasY(e));
   };
   const onPointerUp = (e: React.PointerEvent) => {
-    const pitch = pointers.current.get(e.pointerId);
-    if (pitch !== undefined) {
-      pointers.current.delete(e.pointerId);
-      touch.current.release(pitch);
-      return;
-    }
-    if (loopDrag.dragging) {
-      const range = e.type === 'pointercancel' ? null : loopDrag.up(e.pointerId, canvasY(e));
-      loopDrag.cancel();
-      if (range) {
-        session.setLoop(range);
-        setShowLoop(true);
-      }
-      return;
+    const range = endPointer(e.type, e.pointerId, canvasY(e), held, loopDrag);
+    if (range) {
+      session.setLoop(range);
+      setShowLoop(true);
     }
   };
 
@@ -1043,10 +1099,17 @@ function PracticeView({
     try {
       const input = createMidiInput();
       input.onNote = (e) => {
-        if (!echoes.current?.isEcho(true, e.pitch, e.time)) session.input(e);
+        if (echoes.current?.isEcho(true, e.pitch, e.time)) return;
+        resumeFromKey();
+        session.input(e);
       };
       input.onRelease = (p, time) => {
         if (!echoes.current?.isEcho(false, p, time)) session.release(p, time);
+      };
+      // A keyboard unplugged (or a Bluetooth one dropping out) with a key down sends no note-off:
+      // the input lets go of that keyboard's keys, never an echo of the app's own notes.
+      input.onKeysLost = (pitches, time) => {
+        for (const p of pitches) session.release(p, time);
       };
       // A port opening fires this too; only a real change of keyboards re-renders the screen.
       const same = (a: string[], b: string[]) => a.join('\n') === b.join('\n');
@@ -1063,7 +1126,12 @@ function PracticeView({
         input.stop();
         return;
       }
-      midiInUse.current?.stop();
+      if (midiInUse.current) {
+        // The old input's note-offs stop with it, so its keys are let go; keys held on the screen
+        // or the computer stay down.
+        midiInUse.current.stop();
+        session.releaseFrom(['midi', 'native-midi']);
+      }
       midiInUse.current = input;
       // At once: the keyboard may be played before the screen shows it connected.
       applySoundNow.current(audioContext());
@@ -1076,7 +1144,8 @@ function PracticeView({
       await applyMidiCalibration(input.deviceNames);
       // Played on a MIDI keyboard alone, the screen may never be tapped. Chrome and Firefox let
       // sound start once the page has been used (a link followed here counts). Only with Web MIDI:
-      // Safari and the iPad app have none, so sound there still starts only from a gesture.
+      // Safari has none, and the iPad app starts sound from a gesture first; after that a key there
+      // brings it back when iPadOS held it up (resumeFromKey).
       if (webMidiSupported() && navigator.userActivation?.hasBeenActive && !audioStarted()) {
         ensureAudio().catch(() => {});
       }
@@ -1242,8 +1311,16 @@ function PracticeView({
               </span>
             </>
           ) : null}
-          <span className="stat stat--ok">✓ {status.correct}</span>
-          <span className="stat stat--bad">✗ {status.wrong}</span>
+          {/* The marks are read as words: a screen reader says nothing useful for ✓ and ✗, and
+              WebKit may split a mark from its number. */}
+          <span className="stat stat--ok">
+            <span aria-hidden="true">✓ {status.correct}</span>
+            <span className="visually-hidden">{t('{n} right', { n: status.correct })}</span>
+          </span>
+          <span className="stat stat--bad">
+            <span aria-hidden="true">✗ {status.wrong}</span>
+            <span className="visually-hidden">{t('{n} wrong', { n: status.wrong })}</span>
+          </span>
         </span>
         <div className="session-bar__end">
           {midiSupported() ? (
@@ -1689,6 +1766,13 @@ function PracticeView({
             </span>
           </div>
         )}
+        <div className="sound-paused" role="status">
+          {soundHeldUp && (
+            <p className="sound-paused__text" data-testid="sound-paused">
+              {t('Sound paused by the device. Tap to bring it back.')}
+            </p>
+          )}
+        </div>
         {status.tapToStart && (
           <div className="countdown" role="status">
             <p className="countdown__tap">

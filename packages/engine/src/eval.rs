@@ -4,7 +4,9 @@
 //! chord in the answer key, the expected pitches are set. One pass uses the chord actually played
 //! (correct-note acceptance); further passes replace one pitch per chord with a likely mistake
 //! (±1, ±2, ±12 semitones) as the *expected* pitch, so accepting it means a wrong note would have
-//! been accepted (spec §7 accuracy targets).
+//! been accepted (spec §7 accuracy targets). The same passes measure the other half of the job:
+//! whether the note actually played is reported as wrong, and whether a correctly played chord is
+//! ever reported as wrong.
 
 use crate::config::DetectorConfig;
 use crate::detector::{Detector, EventKind};
@@ -84,6 +86,13 @@ pub struct EvalReport {
     pub correct_by_size: [Tally; 3],
     /// Wrong-note passes by substitution, in [`EvalOptions::substitutions`] order.
     pub wrong_by_substitution: Vec<(i16, Tally)>,
+    /// Wrong-note passes: the note actually played (the one the substitution replaced) was
+    /// reported as a `Wrong` event at that chord.
+    pub wrong_reported: Tally,
+    /// [`EvalReport::wrong_reported`] by substitution, in [`EvalOptions::substitutions`] order.
+    pub reported_by_substitution: Vec<(i16, Tally)>,
+    /// Correct-note pass: chords played exactly as expected that still got a `Wrong` event.
+    pub false_wrong: Tally,
     /// Detected onset minus true onset, ms (first accepted note of each chord).
     pub onset_error_ms: Vec<f32>,
     /// Decision time minus true onset, ms.
@@ -94,16 +103,17 @@ impl EvalReport {
     pub fn merge(&mut self, o: &EvalReport) {
         self.correct.merge(&o.correct);
         self.wrong.merge(&o.wrong);
+        self.wrong_reported.merge(&o.wrong_reported);
+        self.false_wrong.merge(&o.false_wrong);
         for i in 0..3 {
             self.correct_by_register[i].merge(&o.correct_by_register[i]);
             self.correct_by_size[i].merge(&o.correct_by_size[i]);
         }
-        for (d, t) in &o.wrong_by_substitution {
-            match self.wrong_by_substitution.iter_mut().find(|(e, _)| e == d) {
-                Some((_, mine)) => mine.merge(t),
-                None => self.wrong_by_substitution.push((*d, *t)),
-            }
-        }
+        merge_by_substitution(&mut self.wrong_by_substitution, &o.wrong_by_substitution);
+        merge_by_substitution(
+            &mut self.reported_by_substitution,
+            &o.reported_by_substitution,
+        );
         self.onset_error_ms.extend_from_slice(&o.onset_error_ms);
         self.decision_latency_ms
             .extend_from_slice(&o.decision_latency_ms);
@@ -120,6 +130,14 @@ impl EvalReport {
             "Wrong notes accepted:   {}  [target ≤ 3 %]\n",
             pct(&self.wrong)
         );
+        s += &format!(
+            "Wrong notes reported:   {}  (the note played instead was flagged)\n",
+            pct(&self.wrong_reported)
+        );
+        s += &format!(
+            "False wrong reports:    {}  (chords played as expected)\n",
+            pct(&self.false_wrong)
+        );
         for (name, t) in ["below C3", "C3–B5", "C6 up"]
             .iter()
             .zip(&self.correct_by_register)
@@ -134,6 +152,9 @@ impl EvalReport {
         }
         for (d, t) in &self.wrong_by_substitution {
             s += &format!("  wrong, {d:+3} semitones {}\n", pct(t));
+        }
+        for (d, t) in &self.reported_by_substitution {
+            s += &format!("  reported, {d:+3} semitones {}\n", pct(t));
         }
         s += &format!(
             "Onset error: median {:.1} ms, p90 |err| {:.1} ms\n",
@@ -153,6 +174,15 @@ impl EvalReport {
             percentile(&self.decision_latency_ms, 0.9),
         );
         s
+    }
+}
+
+fn merge_by_substitution(mine: &mut Vec<(i16, Tally)>, other: &[(i16, Tally)]) {
+    for (d, t) in other {
+        match mine.iter_mut().find(|(e, _)| e == d) {
+            Some((_, m)) => m.merge(t),
+            None => mine.push((*d, *t)),
+        }
     }
 }
 
@@ -189,12 +219,14 @@ pub fn group_chords(truth: &[TruthNote], window_s: f32) -> Vec<Chord> {
 
 struct Accepted {
     pitches: Vec<u8>,
+    /// Pitches reported as `Wrong` for this chord.
+    wrong: Vec<u8>,
     first_onset_s: Option<f64>,
     first_decision_s: Option<f64>,
 }
 
 /// Runs the detector over `samples`, setting `expected[i]` shortly before `chords[i]`, and returns
-/// the pitches accepted for each chord.
+/// the pitches accepted and the pitches reported as wrong for each chord.
 fn run_pass(
     samples: &[f32],
     cfg: &DetectorConfig,
@@ -208,6 +240,7 @@ fn run_pass(
         .iter()
         .map(|_| Accepted {
             pitches: Vec::new(),
+            wrong: Vec::new(),
             first_onset_s: None,
             first_decision_s: None,
         })
@@ -239,7 +272,7 @@ fn run_pass(
         }
         det.process(&samples[pos..end]);
         for ev in det.events() {
-            if ev.kind != EventKind::Expected {
+            if ev.kind != EventKind::Expected && ev.kind != EventKind::Wrong {
                 continue;
             }
             let Some(ci) = generation_of_chord.iter().position(|&g| g == ev.generation) else {
@@ -251,6 +284,12 @@ fn run_pass(
                 continue;
             }
             let acc = &mut result[ci];
+            if ev.kind == EventKind::Wrong {
+                if !acc.wrong.contains(&ev.pitch) {
+                    acc.wrong.push(ev.pitch);
+                }
+                continue;
+            }
             if !acc.pitches.contains(&ev.pitch) {
                 acc.pitches.push(ev.pitch);
             }
@@ -276,6 +315,7 @@ pub fn evaluate(
     let expected: Vec<Vec<u8>> = chords.iter().map(|c| c.pitches.clone()).collect();
     let accepted = run_pass(samples, cfg, &chords, &expected, opts);
     for (c, acc) in chords.iter().zip(&accepted) {
+        report.false_wrong.add(!acc.wrong.is_empty());
         let size_idx = (c.pitches.len().clamp(1, 3)) - 1;
         for &p in &c.pitches {
             let ok = acc.pitches.contains(&p);
@@ -303,8 +343,10 @@ pub fn evaluate(
     // Wrong notes.
     for &d in &opts.substitutions {
         let mut tally = Tally::default();
+        let mut reported = Tally::default();
         let mut expected = Vec::with_capacity(chords.len());
-        let mut substituted: Vec<Option<u8>> = Vec::with_capacity(chords.len());
+        // (expected pitch put in, pitch actually played) for each chord with a substitution.
+        let mut substituted: Vec<Option<(u8, u8)>> = Vec::with_capacity(chords.len());
         for (i, c) in chords.iter().enumerate() {
             let idx = i % c.pitches.len();
             let target = c.pitches[idx] as i16 + d;
@@ -314,7 +356,7 @@ pub fn evaluate(
                 let mut e = c.pitches.clone();
                 e[idx] = target as u8;
                 expected.push(e);
-                substituted.push(Some(target as u8));
+                substituted.push(Some((target as u8, c.pitches[idx])));
             } else {
                 expected.push(c.pitches.clone());
                 substituted.push(None);
@@ -322,12 +364,15 @@ pub fn evaluate(
         }
         let accepted = run_pass(samples, cfg, &chords, &expected, opts);
         for (sub, acc) in substituted.iter().zip(&accepted) {
-            if let Some(p) = sub {
-                tally.add(acc.pitches.contains(p));
+            if let Some((target, played)) = sub {
+                tally.add(acc.pitches.contains(target));
+                reported.add(acc.wrong.contains(played));
             }
         }
         report.wrong.merge(&tally);
         report.wrong_by_substitution.push((d, tally));
+        report.wrong_reported.merge(&reported);
+        report.reported_by_substitution.push((d, reported));
     }
     report
 }
