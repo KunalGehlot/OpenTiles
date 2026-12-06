@@ -2,23 +2,13 @@ import CoreMIDI
 import XCTest
 @testable import CoreMidiPlugin
 
-/// MidiSession against CoreMIDI itself: virtual sources and destinations made by the test stand in
-/// for a keyboard, so notes go through the real input port, the receive block's packet walk and
-/// the output port, as they do on an iPad with a keyboard plugged in.
+/// MidiSession's receive block and sending, without a keyboard.
+///
+/// Virtual MIDI sources and destinations, which would stand in for a keyboard end to end, cannot
+/// be made here: the simulator's test host refuses them (OSStatus -10844) because iOS asks for the
+/// 'audio' background mode for that, and the app does not need it. Notes from a real keyboard are
+/// on the iPad device checklist (PLAN.md) instead; the packet walk they go through is tested here.
 final class MidiSessionTests: XCTestCase {
-    private var client = MIDIClientRef()
-    private var endpoints: [MIDIEndpointRef] = []
-
-    override func setUpWithError() throws {
-        let status = MIDIClientCreateWithBlock("OpenTiles tests" as CFString, &client) { _ in }
-        try XCTSkipIf(status != noErr, "CoreMIDI is not available here (OSStatus \(status))")
-    }
-
-    override func tearDown() {
-        for endpoint in endpoints { MIDIEndpointDispose(endpoint) }
-        endpoints.removeAll()
-        MIDIClientDispose(client)
-    }
 
     // MARK: - Receiving
 
@@ -54,75 +44,7 @@ final class MidiSessionTests: XCTestCase {
         XCTAssertGreaterThan(received[3].1, HostClock.seconds(fromHostTime: late))
     }
 
-    func testNotesFromASourceReachTheSession() throws {
-        let source = try makeSource("OpenTiles test keyboard")
-        let notes = NoteSink(expecting: 2)
-        let session = try MidiSession(onNote: notes.add, onSources: { _ in }, onDestinations: { _ in })
-        session.start()
-        XCTAssertTrue(session.sources().contains { $0.name == "OpenTiles test keyboard" })
-
-        send([0x2092_4064, 0x2082_4000], from: source)
-        wait(for: [notes.done], timeout: 5)
-        XCTAssertEqual(notes.notes, [
-            MidiNote(isOn: true, channel: 2, pitch: 64, velocity: 100),
-            MidiNote(isOn: false, channel: 2, pitch: 64, velocity: 0)
-        ])
-        XCTAssertEqual(notes.times.first ?? 0, HostClock.now(), accuracy: 5)
-    }
-
-    /// A keyboard plugged in while listening is reported and connected without another start().
-    func testASourceThatAppearsLaterIsReportedAndConnected() throws {
-        let notes = NoteSink(expecting: 1)
-        let seen = expectation(description: "the new source is reported")
-        seen.assertForOverFulfill = false
-        let session = try MidiSession(
-            onNote: notes.add,
-            onSources: { sources in
-                if sources.contains(where: { $0.name == "OpenTiles late keyboard" }) { seen.fulfill() }
-            },
-            onDestinations: { _ in }
-        )
-        session.start()
-        let source = try makeSource("OpenTiles late keyboard")
-        wait(for: [seen], timeout: 5)
-
-        send([0x2090_3C50], from: source)
-        wait(for: [notes.done], timeout: 5)
-        XCTAssertEqual(notes.notes, [MidiNote(isOn: true, channel: 0, pitch: 60, velocity: 80)])
-    }
-
-    func testAStoppedSessionHearsNothing() throws {
-        let source = try makeSource("OpenTiles quiet keyboard")
-        let notes = NoteSink(expecting: 1)
-        notes.done.isInverted = true
-        let session = try MidiSession(onNote: notes.add, onSources: { _ in }, onDestinations: { _ in })
-        session.start()
-        session.stop()
-        send([0x2090_3C50], from: source)
-        wait(for: [notes.done], timeout: 1)
-        XCTAssertEqual(notes.notes, [])
-    }
-
     // MARK: - Sending (P6-12)
-
-    func testSendReachesADestination() throws {
-        let words = WordSink(expecting: 2)
-        let destination = try makeDestination("OpenTiles test piano", words)
-        let session = try MidiSession(onNote: { _, _ in }, onSources: { _ in }, onDestinations: { _ in })
-        let info = try XCTUnwrap(session.destinations().first { $0.name == "OpenTiles test piano" })
-        XCTAssertEqual(info.id, uniqueID(of: destination))
-
-        let sent = session.send(to: info.id, messages: [
-            (bytes: [0x90, 60, 100], time: nil),
-            (bytes: [0xF8], time: nil), // not a channel voice message: skipped
-            (bytes: [0x80, 60, 0], time: HostClock.now() - 1) // in the past: now
-        ])
-        XCTAssertTrue(sent)
-        wait(for: [words.done], timeout: 5)
-        XCTAssertEqual(words.words, [0x2090_3C64, 0x2080_3C00])
-        session.flush(info.id)
-        session.flush(nil)
-    }
 
     func testSendToADestinationThatIsGoneReturnsFalse() throws {
         let session = try MidiSession(onNote: { _, _ in }, onSources: { _ in }, onDestinations: { _ in })
@@ -131,63 +53,7 @@ final class MidiSessionTests: XCTestCase {
         XCTAssertFalse(session.send(to: missing, messages: [(bytes: [0x90, 60, 100], time: nil)]))
     }
 
-    func testANewDestinationIsReported() throws {
-        let seen = expectation(description: "the new destination is reported")
-        seen.assertForOverFulfill = false
-        let session = try MidiSession(
-            onNote: { _, _ in },
-            onSources: { _ in },
-            onDestinations: { list in
-                if list.contains(where: { $0.name == "OpenTiles late piano" }) { seen.fulfill() }
-            }
-        )
-        session.start()
-        _ = try makeDestination("OpenTiles late piano", WordSink(expecting: 0))
-        wait(for: [seen], timeout: 5)
-    }
-
     // MARK: - Helpers
-
-    private func makeSource(_ name: String) throws -> MIDIEndpointRef {
-        var source = MIDIEndpointRef()
-        let status = MIDISourceCreateWithProtocol(client, name as CFString, ._1_0, &source)
-        try XCTSkipIf(status != noErr, "No virtual MIDI source here (OSStatus \(status))")
-        endpoints.append(source)
-        return source
-    }
-
-    private func makeDestination(_ name: String, _ sink: WordSink) throws -> MIDIEndpointRef {
-        var destination = MIDIEndpointRef()
-        let status = MIDIDestinationCreateWithProtocol(
-            client, name as CFString, ._1_0, &destination
-        ) { list, _ in
-            var packet = UnsafeRawPointer(list) + MemoryLayout<MIDIEventList>.offset(of: \.packet)!
-            for _ in 0..<list.pointee.numPackets {
-                let header = packet.assumingMemoryBound(to: MIDIEventPacket.self)
-                let count = Int(header.pointee.wordCount)
-                let words = (packet + MemoryLayout<MIDIEventPacket>.offset(of: \.words)!)
-                    .assumingMemoryBound(to: UInt32.self)
-                for i in 0..<count { sink.add(words[i]) }
-                packet += MemoryLayout<MIDIEventPacket>.offset(of: \.words)! + 4 * count
-            }
-        }
-        try XCTSkipIf(status != noErr, "No virtual MIDI destination here (OSStatus \(status))")
-        endpoints.append(destination)
-        return destination
-    }
-
-    private func uniqueID(of endpoint: MIDIEndpointRef) -> Int32 {
-        var id: Int32 = 0
-        MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyUniqueID, &id)
-        return id
-    }
-
-    /// Sends the words as one packet from a virtual source, as a keyboard would.
-    private func send(_ words: [UInt32], from source: MIDIEndpointRef) {
-        withEventList([(0, words)]) { list in
-            XCTAssertEqual(MIDIReceivedEventList(source, list), noErr)
-        }
-    }
 
     /// Builds a MIDIEventList with one packet per entry (distinct times keep them apart).
     private func withEventList(
@@ -207,49 +73,4 @@ final class MidiSessionTests: XCTestCase {
         XCTAssertEqual(Int(list.pointee.numPackets), packets.count)
         body(list)
     }
-}
-
-/// Notes from CoreMIDI's receive thread, collected under a lock.
-private final class NoteSink {
-    let done: XCTestExpectation
-    private let lock = NSLock()
-    private var received: [(MidiNote, Double)] = []
-
-    init(expecting count: Int) {
-        done = XCTestExpectation(description: "\(count) notes")
-        done.expectedFulfillmentCount = max(count, 1)
-    }
-
-    var add: MidiSession.NoteHandler {
-        { [self] note, time in
-            lock.lock()
-            received.append((note, time))
-            lock.unlock()
-            done.fulfill()
-        }
-    }
-
-    var notes: [MidiNote] { lock.lock(); defer { lock.unlock() }; return received.map { $0.0 } }
-    var times: [Double] { lock.lock(); defer { lock.unlock() }; return received.map { $0.1 } }
-}
-
-/// Words a virtual destination received, collected under a lock.
-private final class WordSink {
-    let done: XCTestExpectation
-    private let lock = NSLock()
-    private var received: [UInt32] = []
-
-    init(expecting count: Int) {
-        done = XCTestExpectation(description: "\(count) words")
-        done.expectedFulfillmentCount = max(count, 1)
-    }
-
-    func add(_ word: UInt32) {
-        lock.lock()
-        received.append(word)
-        lock.unlock()
-        done.fulfill()
-    }
-
-    var words: [UInt32] { lock.lock(); defer { lock.unlock() }; return received }
 }
