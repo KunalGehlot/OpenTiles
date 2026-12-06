@@ -332,6 +332,7 @@ export const de: Readonly<Record<string, string>> = {
   Appearance: 'Darstellung',
   Light: 'Hell',
   Dark: 'Dunkel',
+  'Secondary dark': 'Dunkel (alternativ)',
   'High contrast': 'Hoher Kontrast',
   'Reduce motion': 'Bewegung reduzieren',
   'Left-handed layout': 'Linkshänder-Anordnung',

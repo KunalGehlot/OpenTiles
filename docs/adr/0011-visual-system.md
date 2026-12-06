@@ -43,9 +43,12 @@ Constraints that shape the answer:
 - **Icons: `lucide-react`** (ISC, on the allowed list), drawn at the size of the text beside them
   through one provider (`LucideProvider`, `.icon { width: 1.15em }`), so Large print scales them.
   Icons are decorative (`aria-hidden`); buttons keep their text names.
-- **Palette:** neutrals with a hint of the logo's teal, the logo teal itself as the accent, cobalt
-  and copper for the two hands (a pair that stays apart for colour-blind learners), and an
-  `--on-hand` token for marks drawn on a hand colour.
+- **Palette:** plain zinc neutrals in light, the logo teal as the accent, cobalt and copper for the
+  two hands (a pair that stays apart for colour-blind learners), and an `--on-hand` token for marks
+  drawn on a hand colour. Settings → Appearance offers the original teal-tinted dark (the device's
+  dark mode too) and three more dark themes (2026-12-04): secondary dark (plain greys), Nord and
+  Catppuccin Macchiato (both palettes MIT). Each sets every colour and passes the same contrast
+  test; high contrast keeps one dark set for all of them.
 - **Practice screen:** the global navigation gives way to a slim session header (back, title, MIDI
   and microphone, Options); controls are three quiet rows (mode / hands / metronome, loop, tempo;
   run status and view). Keyboard size and fingers moved into an Options panel, a plain disclosure

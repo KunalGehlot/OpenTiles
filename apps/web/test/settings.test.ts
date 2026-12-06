@@ -52,6 +52,9 @@ describe('settings model', () => {
     expect(normaliseSettings(undefined).appearance).toBe('system');
     expect(normaliseSettings({ appearance: 'dark' }).appearance).toBe('dark');
     expect(normaliseSettings({ appearance: 'light' }).appearance).toBe('light');
+    for (const theme of ['dark-neutral', 'nord', 'macchiato']) {
+      expect(normaliseSettings({ appearance: theme }).appearance).toBe(theme);
+    }
     expect(normaliseSettings({ appearance: 'sepia' }).appearance).toBe('system');
   });
 

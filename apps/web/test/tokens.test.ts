@@ -51,7 +51,13 @@ function parseBlocks(source: string): Block[] {
       for (const d of (m[2] ?? '').matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
         tokens[d[1] as string] = (d[2] as string).trim();
       }
-      blocks.push({ media, selector: (m[1] ?? '').trim(), tokens });
+      // Prettier spreads a long selector list over several lines: read it as one.
+      const selector = (m[1] ?? '')
+        .replace(/\s+/g, ' ')
+        .replace(/\(\s+/g, '(')
+        .replace(/\s+\)/g, ')')
+        .trim();
+      blocks.push({ media, selector, tokens });
     }
     ruleBody.lastIndex = 0;
   };
@@ -76,12 +82,20 @@ const SYSTEM_DARK = ":root:where(:not([data-theme='light']))";
 const CHOSEN_DARK = ":root:where([data-theme='dark'])";
 const HC = 'html[data-high-contrast]';
 const HC_SYSTEM_DARK = "html[data-high-contrast]:where(:not([data-theme='light']))";
-const HC_CHOSEN_DARK = "html[data-high-contrast]:where([data-theme='dark'])";
+// The other dark themes (dark-neutral, nord, macchiato) each set every colour on top of light, and
+// high contrast takes the same dark values whichever dark theme is chosen.
+const THEMES = ['dark-neutral', 'nord', 'macchiato'] as const;
+const DARK_THEMES = ['dark', ...THEMES].map((t) => `[data-theme='${t}']`).join(', ');
+const HC_CHOSEN_DARK = `html[data-high-contrast]:where(${DARK_THEMES})`;
 
 const light: Tokens = find(':root', null);
 const dark: Tokens = { ...light, ...find(SYSTEM_DARK, DARK) };
 const hcLight: Tokens = { ...light, ...find(HC, null) };
 const hcDark: Tokens = { ...dark, ...find(HC, null), ...find(HC_SYSTEM_DARK, DARK) };
+const themes = THEMES.map((name): [string, Tokens] => [
+  name,
+  { ...light, ...find(`:root:where([data-theme='${name}'])`, null) },
+]);
 describe('dark chosen in Settings (P5-09)', () => {
   it('has the same colours as the device’s dark mode, in full', () => {
     expect(find(CHOSEN_DARK, null)).toEqual(find(SYSTEM_DARK, DARK));
@@ -94,7 +108,19 @@ const SETS: [string, Tokens][] = [
   ['dark', dark],
   ['high contrast', hcLight],
   ['high contrast (dark)', hcDark],
+  ...themes,
 ];
+
+describe('the other dark themes', () => {
+  it('each set every colour the dark set changes, so none shows a light value', () => {
+    const darkNames = Object.keys(find(SYSTEM_DARK, DARK)).sort();
+    for (const name of THEMES) {
+      expect(Object.keys(find(`:root:where([data-theme='${name}'])`, null)).sort(), name).toEqual(
+        darkNames,
+      );
+    }
+  });
+});
 
 type Rgba = [number, number, number, number];
 
