@@ -66,7 +66,9 @@ export function spellingFor(setting: SpellingSetting, fifths: number): Spelling 
 /** The style an `auto` setting means in the app's language. */
 export function labelStyleFor(setting: NoteLabelSetting, language: string): NoteLabelStyle {
   if (setting !== 'auto') return setting;
-  return language === 'de' ? 'german' : 'letters';
+  if (language === 'de') return 'german';
+  // French learners read Do Ré Mi (P2-14).
+  return language === 'fr' ? 'fixed-do' : 'letters';
 }
 
 let currentStyle: NoteLabelStyle = 'letters';
