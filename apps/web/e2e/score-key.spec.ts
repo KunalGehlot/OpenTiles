@@ -278,16 +278,17 @@ test('the pinned header follows a key and clef change and stays one header after
         { clef: 'E050', key: flats },
       ],
     });
-  // Half a second more of frames after the re-layout settled, then every frame had one header.
-  const regions = await page.evaluate(
-    () =>
-      new Promise<{ most: number; frames: number }>((resolve) => {
-        const w = window as unknown as { regions: { most: number; frames: number } };
-        window.setTimeout(() => requestAnimationFrame(() => resolve(w.regions)), 500);
-      }),
-  );
-  expect(regions.frames).toBeGreaterThan(5);
-  expect(regions.most).toBe(1);
+  // Ten more frames after the re-layout settled (counted, not timed: a loaded runner draws fewer
+  // frames in a given time), then every frame had one header.
+  const regions = () =>
+    page.evaluate(
+      () => (window as unknown as { regions: { most: number; frames: number } }).regions,
+    );
+  const settledAt = (await regions()).frames;
+  await expect
+    .poll(async () => (await regions()).frames, { timeout: 15_000 })
+    .toBeGreaterThan(settledAt + 10);
+  expect((await regions()).most).toBe(1);
 });
 
 test('a single staff gets its pinned clef and key signature too', async ({ page }) => {

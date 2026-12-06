@@ -90,7 +90,8 @@ test.describe('on a device in dark mode', () => {
     expect(await background(page)).toBe('rgb(244, 244, 245)');
     await page.goto('./#/practice/catalogue/twinkle-twinkle');
     await expect(page.locator('.stats')).toBeVisible();
-    await expect.poll(() => canvasBrightness(page)).toBeGreaterThan(180);
+    // CI's WebKit can take more than the default 5 s to draw the first frame.
+    await expect.poll(() => canvasBrightness(page), { timeout: 15_000 }).toBeGreaterThan(180);
   });
 });
 
