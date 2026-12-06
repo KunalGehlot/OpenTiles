@@ -543,8 +543,7 @@ for (const size of [
     await page.setViewportSize(size);
     await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sheet' }).click();
     const panel = page.getByRole('region', { name: 'Your sheet music' });
-    // Reading the PDF's bars takes longer on a loaded runner (pending after 30 s once on CI).
-    await expect(panel).toHaveAttribute('data-map', 'ready', { timeout: 60_000 });
+    await expect(panel).toHaveAttribute('data-map', 'ready', { timeout: 30_000 });
     await page.getByRole('button', { name: 'Adjust bars' }).click();
     await expect(panel.getByRole('group', { name: 'Adjust bars' })).toBeVisible();
     // The pages keep enough height to tap a bar; the adjust controls scroll instead.

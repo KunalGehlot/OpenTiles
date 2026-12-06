@@ -1035,7 +1035,8 @@ Record the outcome as an ADR in `docs/adr/` and tick it here.
   page view fitting its lines to short windows, the falling notes and the summary on short windows,
   the microphone's false wrong notes on chords (P7-10), a linear-time SVG sanitiser (P6-18), the
   calibration skip list's own key (P1-19), MusicXML tempo offsets (P1-02) and MIDI running status
-  (P1-01); the iPad app's UI tests now tap the lit keys, turn the iPad and open the Score view, and a
+  (P1-01), and a learner's PDF that sometimes failed to open in the Sheet view while the Score
+  tab's copy of it was closing (P5-18); the iPad app's UI tests now tap the lit keys, turn the iPad and open the Score view, and a
   test checks the CoreMIDI bridge's contract. From a contributor: three more dark themes with a
   plainer light palette (#82). Compact practice controls for short and ⅓-width
   windows join the queue under Later (P5-09's follow-up); the queue is otherwise unchanged.
