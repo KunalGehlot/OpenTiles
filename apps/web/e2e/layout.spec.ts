@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { scorePdf } from '../../../packages/sheet/test/fixtures';
 import type { FixtureBar } from '../../../packages/sheet/test/fixtures';
+import { practiceReady } from './practice-helpers';
 
 // Safari checklist (spec §5, PLAN.md P1-27): iPad Split View and Slide Over at ⅓ width, phones,
 // and rotation. Real iPads are still checked by hand before each release.
@@ -542,4 +543,206 @@ for (const size of [
       })
       .toEqual([]);
   });
+}
+
+// ---- The falling-notes view on short windows (P5-09) ----
+//
+// The falling notes used to keep 320 px (200 px at ⅓ width, 150 px at most 520 px tall) whatever
+// the bars took, so a short window with Large print scrolled the page. The canvas now gives way
+// down to a floor of 150 px, which keeps the keyboard playable.
+
+for (const size of [
+  { width: 1180, height: 521 },
+  { width: 375, height: 600 },
+]) {
+  for (const largePrint of [false, true]) {
+    const label = `${size.width}×${size.height}${largePrint ? ', Large print' : ''}`;
+    test(`the falling notes fit the window at ${label} (P5-09)`, async ({ page }) => {
+      if (largePrint) {
+        await page.goto('./#/settings');
+        await page.getByLabel(/Large print/).check();
+      }
+      await page.setViewportSize(size);
+      await openPractice(page);
+      await practiceReady(page);
+      if (largePrint) await expect(page.locator('html')).toHaveAttribute('data-large-print', '');
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const doc = document.documentElement;
+            const wrap = document.querySelector('.practice-canvas-wrap')?.getBoundingClientRect();
+            const problems: string[] = [];
+            if (doc.scrollHeight > window.innerHeight + 1)
+              problems.push(`page scrolls: ${doc.scrollHeight} > ${window.innerHeight}`);
+            if (doc.scrollWidth > window.innerWidth + 1)
+              problems.push(`scrolls sideways: ${doc.scrollWidth} > ${window.innerWidth}`);
+            if (!wrap || wrap.height < 150)
+              problems.push(`canvas ${Math.round(wrap?.height ?? 0)} px < 150 px`);
+            if (wrap && wrap.bottom > window.innerHeight + 1)
+              problems.push(`canvas ends at ${Math.round(wrap.bottom)}, below the window`);
+            return problems;
+          }),
+        )
+        .toEqual([]);
+      // The keys can be played: the highlighted key moves wait mode on.
+      await tapExpectedKey(page);
+    });
+  }
+}
+
+// ---- A score written from a MIDI file (P5-13) keeps the same room (P5-09) ----
+
+/** A two-hand MIDI file (CC0, made here): four bars of quarter notes over half notes. */
+function twoHandMidi(): Buffer {
+  const notes: { pitch: number; at: number; length: number }[] = [];
+  for (let bar = 0; bar < 4; bar += 1) {
+    for (let beat = 0; beat < 4; beat += 1)
+      notes.push({ pitch: 72 + ((bar * 4 + beat) % 8), at: (bar * 4 + beat) * 480, length: 480 });
+    for (const half of [0, 2])
+      notes.push({ pitch: 48 - bar, at: (bar * 4 + half) * 480, length: 960 });
+  }
+  const timed = notes
+    .flatMap((n) => [
+      { at: n.at, bytes: [0x90, n.pitch, 80] },
+      { at: n.at + n.length, bytes: [0x80, n.pitch, 0] },
+    ])
+    .sort((a, b) => a.at - b.at || a.bytes[0]! - b.bytes[0]!);
+  const events: number[] = [];
+  let now = 0;
+  for (const e of timed) {
+    let delta = e.at - now;
+    now = e.at;
+    const vlq = [delta & 0x7f];
+    while ((delta >>= 7) > 0) vlq.unshift((delta & 0x7f) | 0x80);
+    events.push(...vlq, ...e.bytes);
+  }
+  events.push(0, 0xff, 0x2f, 0);
+  const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xe0];
+  const len = events.length;
+  return Buffer.from([
+    ...header,
+    0x4d,
+    0x54,
+    0x72,
+    0x6b,
+    0,
+    0,
+    (len >> 8) & 0xff,
+    len & 0xff,
+    ...events,
+  ]);
+}
+
+for (const size of [
+  { width: 1180, height: 521 },
+  { width: 375, height: 600 },
+  { width: 320, height: 744 },
+]) {
+  const label = `${size.width}×${size.height}`;
+  test(`a score written from a MIDI file keeps its room at ${label}, crowded (P5-09)`, async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.goto('./#/settings');
+    await page.getByLabel(/Large print/).check();
+    await page.goto('./#/library');
+    await page.getByRole('button', { name: 'Import a file…' }).click();
+    await page.getByRole('checkbox').check();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await (
+      await chooser
+    ).setFiles({ name: 'two hands.mid', mimeType: 'audio/midi', buffer: twoHandMidi() });
+    await page.getByRole('button', { name: 'Save to my library' }).click();
+    await expect(page).toHaveURL(/#\/practice\/library\//, { timeout: 15_000 });
+    await expect(page.locator('canvas')).toBeVisible();
+    await page.addStyleTag({ content: INSETS });
+    await page.setViewportSize(size);
+    const softly = expect.configure({ soft: true });
+    for (const tab of ['Score', 'Sheet'] as const) {
+      await showTab(page, tab);
+      await expect(page.locator('.ot-score-note')).toBeVisible();
+      await softly
+        .poll(() => layoutProblems(page, { tab, scroll: true, largePrint: true }), {
+          message: `${label} MIDI ${tab}`,
+          timeout: 5_000,
+        })
+        .toEqual([]);
+    }
+  });
+}
+
+// ---- The end-of-run summary on short windows (P5-09) ----
+//
+// The summary used to sit inside the falling-notes strip, which beside a score is 150–230 px tall:
+// it had to be scrolled to be read. On a short window, or with a score on screen, it now covers
+// the practice screen and is read whole.
+
+async function finishARun(page: Page): Promise<void> {
+  await page.goto('./#/library');
+  await page.getByRole('button', { name: 'Import a file…' }).click();
+  await page.getByRole('checkbox').check();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: 'tune.abc',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('X:1\nT:Summary Tune\nL:1/4\nQ:1/4=90\nK:C\nCDEF|\n', 'utf8'),
+  });
+  await page.getByRole('button', { name: 'Save to my library' }).click();
+  await expect(page).toHaveURL(/#\/practice\/library\//, { timeout: 15_000 });
+  await practiceReady(page);
+}
+
+for (const size of [
+  { width: 1180, height: 521 },
+  { width: 375, height: 600 },
+]) {
+  for (const view of ['Falling notes', 'Score', 'Sheet'] as const) {
+    const label = `${size.width}×${size.height}, ${view}`;
+    test(`the summary after a run can be read and used at ${label} (P5-09)`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await finishARun(page);
+      await page.addStyleTag({ content: INSETS });
+      await page.setViewportSize(size);
+      if (view !== 'Falling notes') await showTab(page, view);
+      await practiceReady(page);
+      // A s d f are C D E F on the computer keyboard; held a moment, so the run is recorded.
+      for (const key of ['a', 's', 'd', 'f']) {
+        await page.keyboard.down(key);
+        await page.waitForTimeout(300);
+        await page.keyboard.up(key);
+      }
+      await expect(page.getByRole('heading', { name: 'Well played!' })).toBeVisible();
+      const panel = page.locator('.overlay .summary');
+      // Read whole: most of the window, or all of the summary if it is shorter.
+      const room = await panel.evaluate((p) => {
+        const r = p.getBoundingClientRect();
+        const shown = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
+        return { shown: Math.round(shown), content: p.scrollHeight, window: window.innerHeight };
+      });
+      expect(
+        room.shown,
+        `summary shows ${room.shown} px of ${room.content} px`,
+      ).toBeGreaterThanOrEqual(Math.min(room.content, Math.round(room.window * 0.6)));
+      const listen = page
+        .getByRole('group', { name: 'Listen to your performance' })
+        .getByRole('button', { name: 'Listen', exact: true });
+      for (const button of [page.getByRole('button', { name: 'Play again' }), listen]) {
+        await button.scrollIntoViewIfNeeded();
+        await expect(button).toBeInViewport({ ratio: 1 });
+        await button.click({ trial: true, timeout: 3_000 });
+      }
+      await listen.click();
+      await expect(
+        page
+          .getByRole('group', { name: 'Listen to your performance' })
+          .getByRole('button', { name: 'Stop', exact: true }),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Play again' }).click();
+      await expect(page.getByRole('heading', { name: 'Well played!' })).toHaveCount(0);
+    });
+  }
 }

@@ -7,7 +7,14 @@ import { DOMParser } from '@xmldom/xmldom';
 import { describe, expect, it } from 'vitest';
 import { parseMusicXml } from '@opentiles/song-model';
 import type { DomParserLike } from '@opentiles/song-model';
-import { drawPages, layoutOptions, linkScore } from '../src/views/score/engrave-core';
+import {
+  drawPages,
+  layoutOptions,
+  layoutPagesToFit,
+  linkScore,
+  MIN_PAGE_SCALE,
+  pageHeightPx,
+} from '../src/views/score/engrave-core';
 import { measureOrderFromSvg } from '../src/views/score/glyph-map';
 import { scoreFor } from '../src/views/score/notation';
 import { createToolkit } from '../src/views/score/verovio';
@@ -65,4 +72,66 @@ describe('the engraver’s work (P5-13)', () => {
       tk.destroy();
     }
   }, 30_000);
+});
+
+describe('the page view fits a short view (P5-09)', () => {
+  it('reads the height of a drawn page', () => {
+    expect(pageHeightPx('<svg width="1100px" height="193px" version="1.1">')).toBe(193);
+    expect(pageHeightPx('<svg width="10px" height="12.5px"><svg height="400px">')).toBe(12.5);
+    expect(pageHeightPx('<g height="12px">')).toBe(0);
+  });
+
+  it('keeps the usual pages for a view as tall as one', async () => {
+    const tk = await createToolkit({ kind: 'musicxml', text: minuet, transpose: 0 }, {});
+    try {
+      const seen: Record<string, unknown>[] = [];
+      await layoutPagesToFit(
+        async (options) => {
+          seen.push(options);
+          return drawPages(tk, options);
+        },
+        1194,
+        300,
+      );
+      expect(seen).toEqual([layoutOptions(1194, 300, 'page')]);
+    } finally {
+      tk.destroy();
+    }
+  }, 30_000);
+
+  for (const [slug, text] of [
+    ['minuet-in-g', minuet],
+    ['fur-elise-complete', elise],
+  ] as const) {
+    it(`lays ${slug} out so that every page fits a view 104 px tall`, async () => {
+      const song = parseMusicXml(text, { domParser });
+      const tk = await createToolkit({ kind: 'musicxml', text, transpose: 0 }, {});
+      try {
+        const scales: number[] = [];
+        const t0 = performance.now();
+        const drawn = await layoutPagesToFit(
+          async (options) => {
+            scales.push(Number(options.scale));
+            return drawPages(tk, options);
+          },
+          1100,
+          104,
+        );
+        const ms = performance.now() - t0;
+        console.info(`${slug}: scales ${scales.join(' → ')}, ${Math.round(ms)} ms`);
+        const heights = drawn.pages.map(pageHeightPx);
+        expect(Math.max(...heights)).toBeLessThanOrEqual(104);
+        expect(Math.min(...heights)).toBeGreaterThan(0);
+        // Smaller than the usual scale, but never below the floor.
+        expect(scales[0]).toBe(42);
+        expect(scales.at(-1)).toBeLessThan(42);
+        expect(scales.at(-1)).toBeGreaterThanOrEqual(MIN_PAGE_SCALE);
+        // Every bar is still on a page, and every note is linked.
+        expect(drawn.measureIds.length).toBe(new Set(song.measures.map((m) => m.sourceIndex)).size);
+        expect(linkScore(tk, song, drawn, false).unmatched).toEqual([]);
+      } finally {
+        tk.destroy();
+      }
+    }, 60_000);
+  }
 });
