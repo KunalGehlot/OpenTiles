@@ -2,7 +2,9 @@ import { href } from '../lib/router';
 import { language } from '../i18n';
 
 export function About() {
-  return language() === 'de' ? <AboutDe /> : <AboutEn />;
+  const lang = language();
+  if (lang === 'de') return <AboutDe />;
+  return lang === 'fr' ? <AboutFr /> : <AboutEn />;
 }
 
 function AboutEn() {
@@ -235,6 +237,129 @@ function AboutDe() {
       <p>
         Möchtest du beim Testen der Mikrofonerkennung helfen? Probier das{' '}
         <a href={href({ name: 'lab' })}>Detektor-Labor</a> aus.
+      </p>
+    </article>
+  );
+}
+
+function AboutFr() {
+  return (
+    <article className="stack prose" lang="fr">
+      <h1>À propos d’OpenTiles</h1>
+      <p className="lead">
+        OpenTiles est un entraîneur de piano gratuit et open source. Pas d’offre payante, pas de
+        publicité, pas de pistage, ni aujourd’hui ni demain.
+      </p>
+      <h2>Ta vie privée</h2>
+      <ul>
+        <li>
+          Les fichiers que tu importes sont convertis dans ton navigateur et enregistrés uniquement
+          sur cet appareil.
+        </li>
+        <li>
+          La détection des notes au micro se fait entièrement dans ton navigateur&nbsp;; le son
+          n’est jamais envoyé nulle part.
+        </li>
+        <li>Pas de mesure d’audience, pas de cookies, pas de requêtes vers des tiers.</li>
+        <li>
+          Ce qui est enregistré exactement, et ce que voit l’hébergeur, est décrit dans la{' '}
+          <a href={href({ name: 'privacy', lang: 'en' })} lang="en">
+            privacy policy
+          </a>{' '}
+          (en anglais) et la{' '}
+          <a href={href({ name: 'privacy', lang: 'de' })} lang="de">
+            Datenschutzerklärung
+          </a>{' '}
+          (en allemand).
+        </li>
+        <li>
+          Les navigateurs peuvent effacer les données des sites. Sur iPad et iPhone, ajoute
+          OpenTiles à l’écran d’accueil pour que Safari garde ta bibliothèque.
+        </li>
+      </ul>
+      <h2>Musique et droit d’auteur</h2>
+      <p>
+        Les morceaux de la page d’accueil sont dans le domaine public ou sous CC0, chacun avec sa
+        source et sa licence. Ta bibliothèque est privée&nbsp;: OpenTiles n’a aucun moyen d’en
+        partager ou d’en publier le contenu. N’importe que des fichiers que tu as le droit
+        d’utiliser pour ta pratique personnelle.{' '}
+        <a href={href({ name: 'sheet-music' })}>Où trouver des partitions gratuites</a>.
+      </p>
+      <p>
+        Pour signaler un morceau du catalogue que tu penses encore protégé, ouvre une issue sur la
+        page GitHub du projet ou écris à l’adresse de signalement indiquée dans l’
+        <a href={href({ name: 'impressum', lang: 'en' })}>Impressum</a> (mentions légales)&nbsp;;
+        les morceaux sont retirés sous 48&nbsp;heures, le temps de vérifier la demande.
+      </p>
+      <h2>Le son du piano</h2>
+      <p>
+        Le piano que tu entends est adapté du{' '}
+        <a href="https://archive.org/details/SalamanderGrandPianoV3" rel="noreferrer">
+          Salamander Grand Piano V3
+        </a>{' '}
+        d’Alexander Holm, utilisé sous licence{' '}
+        <a href="https://creativecommons.org/licenses/by/3.0/deed.fr" rel="noreferrer">
+          Creative Commons Attribution 3.0
+        </a>
+        . Pour OpenTiles, les enregistrements ont été raccourcis, mixés en mono, harmonisés en
+        volume et convertis en MP3&nbsp;: voir <a href="samples/piano/README.md">leur provenance</a>{' '}
+        et le <a href="samples/piano/LICENSE.txt">texte de la licence</a> (en anglais). Tant que les
+        sons ne sont pas chargés, ou s’ils ne peuvent pas l’être, un synthétiseur intégré tout
+        simple prend le relais.
+      </p>
+      <p>
+        Les partitions sont gravées sur ton appareil par{' '}
+        <a href="https://www.verovio.org/" rel="noreferrer">
+          Verovio
+        </a>
+        , utilisé sous GNU LGPL-3.0 (ou ultérieure).
+      </p>
+      <p>
+        Tes propres partitions (PDF) sont affichées sur ton appareil par{' '}
+        <a href="https://mozilla.github.io/pdf.js/" rel="noreferrer">
+          pdf.js
+        </a>
+        , utilisé sous{' '}
+        <a href="https://www.apache.org/licenses/LICENSE-2.0" rel="noreferrer">
+          Apache License 2.0
+        </a>
+        . Les pages scannées sont décodées par le décodeur JBIG2 de PDFium (BSD-3-Clause) et
+        OpenJPEG (BSD-2-Clause)&nbsp;: voir leur <a href="pdfjs/wasm/LICENSE_JBIG2">licence</a> et{' '}
+        <a href="pdfjs/wasm/LICENSE_OPENJPEG">licence</a> (en anglais).
+      </p>
+      <h2>Comment il a été fait, et qui était là avant</h2>
+      <p>
+        OpenTiles a été écrit avec un grand modèle de langage (LLM) travaillant sous la direction du
+        mainteneur. Le mainteneur relit le travail et répond de ce qui est publié.
+      </p>
+      <p>
+        Ces modèles apprennent à partir de code public&nbsp;: celui-ci a donc pu voir des projets
+        semblables. OpenTiles ressemble beaucoup, dans son aspect comme dans son fonctionnement, à{' '}
+        <a href="https://github.com/sightread/sightread" rel="noreferrer">
+          Sightread
+        </a>{' '}
+        (GPL-3.0, par samouri et ses contributeurs, publié pour la première fois en 2021), qui était
+        là avant. En comparant le code source des deux projets, nous n’avons trouvé ni code, ni
+        fichiers, ni morceaux en commun&nbsp;; ce qu’ils partagent, c’est l’idée&nbsp;: des notes
+        qui tombent sur un clavier, une couleur par main et un mode qui attend la bonne note.
+        Sightread est un bon projet&nbsp;: va y jeter un œil.{' '}
+        <a href="https://github.com/KunalGehlot/OpenTiles/blob/main/CREDITS.md" rel="noreferrer">
+          Plus de détails dans CREDITS.md
+        </a>{' '}
+        (en anglais).
+      </p>
+      <h2>Open source</h2>
+      <p>
+        L’application est sous licence GNU AGPL-3.0&nbsp;; les métadonnées du catalogue sous CC0.
+        Code source, plans et guide de contribution&nbsp;:{' '}
+        <a href="https://github.com/KunalGehlot/OpenTiles" rel="noreferrer">
+          github.com/KunalGehlot/OpenTiles
+        </a>
+        .
+      </p>
+      <p>
+        Envie d’aider à tester la reconnaissance au micro&nbsp;? Essaie le{' '}
+        <a href={href({ name: 'lab' })}>Labo du détecteur</a>.
       </p>
     </article>
   );

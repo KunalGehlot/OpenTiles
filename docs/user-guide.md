@@ -345,7 +345,7 @@ notes come from the MIDI file, and the PDF is kept as the sheet music you read.
 
 Open **Settings**; changes are kept on your device.
 
-- **Language** — English or German.
+- **Language** — English, German or French.
 - **Note names** — letters (C D E F G A B), German (with H), or fixed-do syllables; sharps or flats.
 - **Keyboard** — number of keys, lowest key, fit-to-piece, which fingerings to show.
 - **MIDI keyboard** — test it, and choose where the app's sound plays.
@@ -398,7 +398,7 @@ OpenTiles is a progressive web app (PWA).
 
 ## Languages and accessibility
 
-The interface is available in English and German. Wording fixes and new languages are welcome; see
+The interface is available in English, German and French. Wording fixes and new languages are welcome; see
 the [translation guide in CONTRIBUTING.md](../CONTRIBUTING.md#ways-to-help) and
 [ADR 0014](adr/0014-translations-keyed-by-english.md).
 

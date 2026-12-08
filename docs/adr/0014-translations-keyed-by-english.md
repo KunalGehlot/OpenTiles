@@ -40,3 +40,13 @@ the canvas labels and the messages the shared packages throw on import. The pack
   a name and the English source is no longer readable in the components.
 - **i18next or FormatJS**: more features (ICU plurals, lazy loading) than two languages need, and a
   new runtime dependency in the main bundle.
+
+## Addendum 2026-12-04: French
+
+French is the third language (`i18n/fr.ts`, `language: 'fr'`), added the way this ADR foresaw: a
+second dictionary and a `Lang` value. The test checks every dictionary the same way. French uses
+"tu", like the German "du". The About page has a French version; the privacy policy and the
+Impressum stay in English and German (the German Impressum is the binding one), so the French app
+links to the English pages. "As the language" note names mean Fixed-Do (Do Re Mi) in French.
+French plurals treat 0 as singular; the code picks one/many as in English, so "0 morceaux" can
+show where French would write "0 morceau".
