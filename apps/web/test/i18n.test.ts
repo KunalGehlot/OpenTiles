@@ -94,12 +94,13 @@ describe.each(DICTIONARIES)('the %s dictionary (%s)', (lang, _name, dict) => {
 
   it('translates and fills placeholders at run time', () => {
     setLanguage(lang);
-    expect(t('Settings')).toBe(dict['Settings']);
-    expect(t('No piece matches “{query}”.', { query: 'x' })).toContain('x');
-    expect(t('a string with no translation')).toBe('a string with no translation');
+    try {
+      expect(t('Settings')).toBe(dict['Settings']);
+      expect(t('No piece matches “{query}”.', { query: 'x' })).toContain('x');
+      expect(t('a string with no translation')).toBe('a string with no translation');
     } finally {
-    setLanguage('en');
-    }	
+      setLanguage('en');
+    }
   });
 });
 

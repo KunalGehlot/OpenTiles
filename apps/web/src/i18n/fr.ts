@@ -221,8 +221,12 @@ export const fr: Readonly<Record<string, string>> = {
   Both: 'Les deux',
   Right: 'Droite',
   'Play other hand': 'Jouer l’autre main',
+  '{n} right': 'Justes : {n}',
+  '{n} wrong': 'Fausses : {n}',
   'Tap to start': 'Touche pour démarrer',
   'or press a key': 'ou appuie sur une touche',
+  'Sound paused by the device. Tap to bring it back.':
+    'L’appareil a mis le son en pause. Touche pour le réactiver.',
   'This piece has no notes for this hand.': 'Ce morceau n’a pas de notes pour cette main.',
   'Loop a range of bars (or drag across the falling notes)':
     'Jouer des mesures en boucle (ou glisser sur les notes qui tombent)',
@@ -335,6 +339,7 @@ export const fr: Readonly<Record<string, string>> = {
   Appearance: 'Apparence',
   Light: 'Clair',
   Dark: 'Sombre',
+  'Secondary dark': 'Sombre (alternatif)',
   'High contrast': 'Contraste élevé',
   'Reduce motion': 'Réduire les animations',
   'Left-handed layout': 'Disposition pour gaucher',
