@@ -14,10 +14,10 @@
   },
   "dependencies": {
     "@opentiles/song-model": "workspace:*",
-    "fflate": "^0.8.3"
+    "fflate": "^0.8.4"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@xmldom/xmldom": "^0.9.12",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"

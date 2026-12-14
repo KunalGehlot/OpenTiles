@@ -16,7 +16,7 @@
     "@opentiles/song-model": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "pdfjs-dist": "6.5.438",
     "typescript": "~6.0.3",
     "verovio": "^6.4.1",
