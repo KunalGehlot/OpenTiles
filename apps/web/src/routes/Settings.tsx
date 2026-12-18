@@ -38,7 +38,7 @@ import {
 } from '../input/midi-input';
 import { nativeMidiAvailable, pairBluetoothKeyboard } from '../input/native-midi-input';
 import type { MidiKeyboardInput } from '../input/midi-input';
-import { labelStyleFor, noteLabel } from '../lib/notes';
+import { labelStyleFor, noteLabel, whiteKeyNames } from '../lib/notes';
 import { Setting, Toggle } from '../ui/SettingRow';
 import type { NoteLabelSetting, SpellingSetting } from '../lib/notes';
 
@@ -242,10 +242,7 @@ function Practice({
         >
           <option value="auto">
             {t('As the language: {names}', {
-              names:
-                labelStyleFor('auto', settings.language) === 'german'
-                  ? 'C D E F G A H'
-                  : 'C D E F G A B',
+              names: whiteKeyNames(labelStyleFor('auto', settings.language)),
             })}
           </option>
           <option value="letters">{t('Letters: C D E F G A B')}</option>

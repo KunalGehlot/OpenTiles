@@ -4,7 +4,7 @@
 import { customKeyboard, keyCount, presetById } from '@opentiles/practice';
 import type { KeyboardRange } from '@opentiles/practice';
 import { isBlackKey, PIANO_HIGH, PIANO_LOW } from '@opentiles/song-model';
-import { asLang, t } from '../i18n';
+import { asLang, language, t } from '../i18n';
 import type { Lang } from '../i18n';
 import { NOTE_LABEL_SETTINGS, noteLabel, SPELLING_SETTINGS } from '../lib/notes';
 import type { NoteLabelSetting, SpellingSetting } from '../lib/notes';
@@ -382,16 +382,26 @@ export function pedalAction(
   return null;
 }
 
+/**
+ * The computer keys that play notes and move the octave, as the usual keyboard of the language
+ * prints them. They are read by their place (`KeyboardEvent.code`, input/touch-input.ts), so on a
+ * French AZERTY keyboard the key marked Q plays C, and on a German QWERTZ one Y moves the octave
+ * down; the Options panel's hint ("A–;", "A–Ö", "Q–M") names them the same way.
+ */
+export function computerKeys(lang: Lang = language()): { notes: string; octave: string } {
+  if (lang === 'fr') return { notes: 'Q Z S E D F T G Y H U J K O L P M', octave: 'W / X' };
+  if (lang === 'de') return { notes: 'A W S E D F T G Z H U J K O L P Ö', octave: 'Y / X' };
+  return { notes: 'A W S E D F T G Y H U J K O L P ;', octave: 'Z / X' };
+}
+
 /** Keyboard shortcuts shown on the settings page. Keep in step with the practice view. */
 export function keyboardShortcuts(): { keys: string; action: string }[] {
+  const keys = computerKeys();
   return [
     { keys: t('Space'), action: t('Start or pause playback (not in wait mode)') },
     { keys: 'R', action: t('Start the piece again') },
-    {
-      keys: 'A W S E D F T G Y H U J K O L P ;',
-      action: t('Play notes from C upwards, like piano keys'),
-    },
-    { keys: 'Z / X', action: t('Move the computer-keyboard octave down / up') },
+    { keys: keys.notes, action: t('Play notes from C upwards, like piano keys') },
+    { keys: keys.octave, action: t('Move the computer-keyboard octave down / up') },
     { keys: t('Tab / Shift+Tab'), action: t('Move between buttons and controls') },
     {
       keys: t('Pedal keys'),

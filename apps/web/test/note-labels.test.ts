@@ -7,6 +7,7 @@ import {
   noteLabelStyle,
   pitchClassName,
   setNoteLabelStyle,
+  whiteKeyNames,
 } from '../src/lib/notes';
 import { DEFAULT_APP_SETTINGS, keyboardLabel, normaliseSettings } from '../src/settings/model';
 
@@ -67,6 +68,13 @@ describe('the note-name setting', () => {
     expect(labelStyleFor('letters', 'fr')).toBe('letters');
     expect(labelStyleFor('fixed-do', 'de')).toBe('fixed-do');
     expect(labelStyleFor('letters', 'de')).toBe('letters');
+  });
+
+  it('names, for "As the language", the style the language stands for', () => {
+    // French follows the language with Fixed-Do, so its choice must not read C D E F G A B.
+    expect(whiteKeyNames(labelStyleFor('auto', 'fr'))).toBe('Do Re Mi Fa Sol La Si');
+    expect(whiteKeyNames(labelStyleFor('auto', 'de'))).toBe('C D E F G A H');
+    expect(whiteKeyNames(labelStyleFor('auto', 'en'))).toBe('C D E F G A B');
   });
 
   it('defaults to auto and keeps only known styles', () => {

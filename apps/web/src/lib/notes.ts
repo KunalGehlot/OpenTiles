@@ -110,6 +110,11 @@ const SPELLED: Record<NoteLabelStyle, readonly string[]> = {
   'fixed-do': ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'],
 };
 
+/** The white keys from C as a style names them ("C D E F G A H"), for the note-name setting. */
+export function whiteKeyNames(style: NoteLabelStyle): string {
+  return (SPELLED[style] ?? SPELLED.letters).join(' ');
+}
+
 /** A spelled pitch's name (letter 0 is C, alter −1 to 1): "B♭", German "B" (and "H" for B), "Si♭". */
 export function spelledName(
   letter: number,

@@ -1,9 +1,11 @@
 import 'fake-indexeddb/auto';
 import { pageTurn } from '../src/settings/pedal';
 import { describe, expect, it } from 'vitest';
+import { KEY_MAP } from '../src/input/touch-input';
 import {
   DEFAULT_APP_SETTINGS,
   canvasLabelScale,
+  computerKeys,
   effectiveAccessibility,
   normaliseSettings,
   pedalAction,
@@ -113,6 +115,26 @@ describe('settings model', () => {
     // A pedal key that is also a usual key turns one page, not two.
     expect(pageTurn(key('ArrowRight'), { ...pedal, nextKey: 'ArrowRight' })).toBe(1);
   });
+});
+
+describe('the computer keys on the shortcuts list', () => {
+  // The keys are read by place (KeyboardEvent.code); each layout prints its own letter there.
+  const printed: Record<'en' | 'de' | 'fr', Record<string, string>> = {
+    en: { Semicolon: ';' },
+    de: { KeyY: 'Z', KeyZ: 'Y', Semicolon: 'Ö' },
+    fr: { KeyA: 'Q', KeyQ: 'A', KeyW: 'Z', KeyZ: 'W', Semicolon: 'M' },
+  };
+  const label = (lang: 'en' | 'de' | 'fr', code: string) =>
+    printed[lang][code] ?? code.replace(/^Key/, '');
+
+  it.each(['en', 'de', 'fr'] as const)(
+    'names the keys as the usual %s keyboard prints them',
+    (lang) => {
+      const keys = computerKeys(lang);
+      expect(keys.notes.split(' ')).toEqual(Object.keys(KEY_MAP).map((code) => label(lang, code)));
+      expect(keys.octave).toBe(`${label(lang, 'KeyZ')} / ${label(lang, 'KeyX')}`);
+    },
+  );
 });
 
 describe('settings store', () => {
