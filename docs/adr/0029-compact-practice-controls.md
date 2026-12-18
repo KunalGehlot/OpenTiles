@@ -54,30 +54,37 @@ the top of the Options panel**, with their names shown; everywhere else they sta
   rounded to the nearest pixel), so a bar a fraction of a pixel tall no longer makes the page
   scroll by one pixel.
 
-After the move, measured the same way: without the loop bar the page does not scroll at any of
-the sizes above in any language, except the Sheet at 820×375 (16 px; 39 px with Large print), the
-Score at 820×375 with Large print (3 px), and the Sheet at 700×450 with Large print in German and
-French (13 and 14 px). At 320×744 the bars take 157 px in English and 199 px in German and French
-(254 to 303 px with Large print). With the loop bar open the falling notes and the Score keep the
-page still at ⅓ width; the Sheet then still scrolls at 320×744 in German and French (11 and
-15 px) and at 700×450 (11 to 24 px).
+After the move, measured the same way and in every engine the tests run (Chromium, Firefox,
+WebKit, and WebKit as an iPad with a touch screen, with macOS and Linux fonts): without the loop
+bar the page does not scroll at any of the sizes above in any language, except the Sheet at
+820×375 (16 px; 39 px with Large print), the Score at 820×375 with Large print (3 px), the Sheet
+at 700×450 with Large print in German and French (13 and 14 px), and, on a touch screen, whose
+controls are 44 px tall, with Large print the Score and the Sheet at 700×450 in German and
+French (19 to 25 and 55 to 61 px) and at 320×744 in French (14 and 50 px). At 320×744 the bars
+take 157 px in English and 199 px in German and French (187 and 235 px on a touch screen; 254 to
+303 px with Large print). With the loop bar open the falling notes keep the page still at ⅓ width,
+and the Score too except on a touch screen in French (39 px); the Sheet then still scrolls at
+320×744 (11 to 19 px; 72 px on a touch screen in French) and at 700×450 (11 to 68 px).
 
 ## Consequences
 
 - Short and ⅓-width windows give the music 40 to 100 px more, and the page stays still in the
   cases above; the end-to-end tests check them in English, German and French, with and without
-  Large print, along with the Options panel (every moved control inside it and pressable, the panel
+  Large print, with a mouse and on a touch screen, along with the Options panel (every moved control inside it and pressable, the panel
   inside the window, the page not growing when it opens) and the moved controls keeping their
   values.
 - On those windows the tempo, the metronome and the view are one tap further away. They are set
   before a run, so that is the trade; the view in use is always visible as the view itself.
 - **Still scrolling** (left for a later change, not hidden): the Sheet's page view at 375 px tall,
-  where the page view's floor (150 px) and the keyboard's (150 px) leave 75 px for the bars; the
-  Sheet with Large print at 700×450 in German and French; the Sheet with the loop bar open at
-  ⅓ width in German and French and at 700×450; the loop bar, 70 to 170 px tall, with Large print
-  or on short landscape windows (the crowded layout tests keep allowing the page to
-  scroll at 1180×521, 320×744, 375×600 and 700×450, and no longer at 1194×600 and 375×834); and
-  the Score at 820×375 with Large print, by 3 px. Making the loop bar compact is the next step if
+  where the page view's floor (150 px) and the keyboard's (150 px) leave 75 px for the bars; Large
+  print at 700×450 in German and French, the Sheet everywhere and on a touch screen the Score as
+  well, and on a touch screen at a third of the width in French; the Sheet with the loop bar open
+  at ⅓ width and at 700×450; the loop bar, 70 to 170 px tall, with Large print or on short
+  landscape windows (the crowded layout tests keep allowing the page to
+  scroll everywhere but on a full-screen iPad, 1194×600 still by 19 px once the safe-area insets
+  are added); and the Score at 820×375 with Large print, by 3 px. The end-to-end tests allow each
+  of these by what was measured, with a few pixels to spare, so that a change that makes one worse
+  fails. Making the loop bar compact is the next step if
   learners report it.
 - End-to-end tests that use the view switch, the tempo or the metronome at a compact size reach
   them through `practiceControls()` in `e2e/practice-helpers.ts`, which opens Options when the

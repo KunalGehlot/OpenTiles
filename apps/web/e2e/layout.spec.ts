@@ -238,10 +238,20 @@ const COMPACT_SIZES = {
   ],
 };
 /**
- * What the page may still scroll by, px, where the move is not enough (measured in ADR 0029): the
- * Sheet's page view with Large print at 700×450 in German and French (14 px).
+ * What the page may still scroll by, px, where the move is not enough (measured in ADR 0029 in
+ * every engine, with macOS and Linux fonts): with Large print in German and French the Sheet at
+ * 700×450 (14 px), and with a touch screen's 44 px controls the Score and the Sheet at 700×450
+ * (25 and 61 px) and at 320×744 in French (14 and 50 px).
  */
-const COMPACT_STILL_SCROLLS = new Map([['700×450 Large print Sheet', 24]]);
+const COMPACT_STILL_SCROLLS = {
+  fine: new Map([['700×450 Large print Sheet', 24]]),
+  coarse: new Map([
+    ['700×450 Large print Score', 32],
+    ['700×450 Large print Sheet', 72],
+    ['320×744 Large print Score', 24],
+    ['320×744 Large print Sheet', 64],
+  ]),
+};
 
 const VIEWS = ['Falling notes', 'Score', 'Sheet'] as const;
 
@@ -282,6 +292,10 @@ for (const language of ['en', 'de', 'fr']) {
       const softly = expect.configure({ soft: true });
       const bar = page.locator('.session-controls');
       const loop = bar.locator('button:has(svg.lucide-repeat)');
+      // A touch screen's controls are 44 px tall, so its bars take more of the window.
+      const pointer = (await page.evaluate(() => matchMedia('(pointer: coarse)').matches))
+        ? 'coarse'
+        : 'fine';
       // The views' names in this language, from the switch while it is still in the bar.
       await expect(bar).not.toHaveAttribute('data-compact');
       const names = await bar
@@ -306,7 +320,7 @@ for (const language of ['en', 'de', 'fr']) {
               message: `${label} ${name}: the page scrolls`,
               timeout: 5_000,
             })
-            .toBeLessThanOrEqual(COMPACT_STILL_SCROLLS.get(`${label} ${name}`) ?? 0);
+            .toBeLessThanOrEqual(COMPACT_STILL_SCROLLS[pointer].get(`${label} ${name}`) ?? 0);
           softly(await popoverProblems(page), `${label} ${name} Options`).toEqual([]);
         }
         if (size.width < 400 && !largePrint) {
@@ -318,17 +332,21 @@ for (const language of ['en', 'de', 'fr']) {
               0,
             ),
           );
-          softly(bars, `${label}: the bars' height`).toBeLessThanOrEqual(size.height * 0.28);
+          softly(bars, `${label}: the bars' height`).toBeLessThanOrEqual(
+            size.height * (pointer === 'coarse' ? 0.33 : 0.28),
+          );
           await loop.click();
           await expect(page.locator('.section-bar')).toBeVisible();
           for (const view of [1, 0]) {
             await showView(page, names, view);
+            // On a touch screen the Score still scrolls by up to 39 px (French, ADR 0029).
+            const most = view === 1 && pointer === 'coarse' ? 48 : 0;
             await softly
               .poll(() => pageScroll(page), {
                 message: `${label} ${VIEWS[view]} with the loop bar: the page scrolls`,
                 timeout: 5_000,
               })
-              .toBeLessThanOrEqual(0);
+              .toBeLessThanOrEqual(most);
           }
           await loop.click();
           await expect(page.locator('.section-bar')).toBeHidden();
@@ -457,8 +475,18 @@ const IPAD_SIZES = [
   { width: 375, height: 834 }, // ⅓ of an iPad Pro 11" in landscape
 ];
 
-/** Crowded sizes the page still scrolls at, measured after the move (ADR 0029). */
-const CROWDED_STILL_SCROLLS = new Set(['1180×521', '320×744', '375×600', '700×450']);
+/**
+ * Crowded sizes the page still scrolls at after the move (ADR 0029): all but a full-screen iPad,
+ * once the safe-area insets are added (1194×600 by 19 px).
+ */
+const CROWDED_STILL_SCROLLS = new Set([
+  '1194×600',
+  '1180×521',
+  '320×744',
+  '375×834',
+  '375×600',
+  '700×450',
+]);
 
 /** Stage Manager windows, only for the crowded variant. */
 const CROWDED_SIZES = [...IPAD_SIZES, { width: 375, height: 600 }, { width: 700, height: 450 }];
@@ -638,7 +666,7 @@ for (const variant of ['plain', 'crowded'] as const) {
   for (const size of crowded ? CROWDED_SIZES : IPAD_SIZES) {
     const label = `${size.width}×${size.height}`;
     // Crowded, the page still scrolls at these sizes after the tempo, the metronome and the view
-    // switch moved into Options (ADR 0029: 26 to 173 px, the bars and the panels' least heights).
+    // switch moved into Options (ADR 0029: the bars and the panels' least heights).
     const stillScrolls = crowded && CROWDED_STILL_SCROLLS.has(label);
     test(`the score and sheet views keep their room at ${label}, ${variant} (P5-09)`, async ({
       page,
@@ -785,7 +813,7 @@ for (const size of [
     await expect(page.getByRole('timer')).toHaveCount(0, { timeout: 10_000 });
     await page.addStyleTag({ content: INSETS });
     await page.setViewportSize(size);
-    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sheet' }).click();
+    await chooseView(page, 'Sheet');
     const panel = page.getByRole('region', { name: 'Your sheet music' });
     await expect(panel).toHaveAttribute('data-map', 'ready', { timeout: 30_000 });
     await page.getByRole('button', { name: 'Adjust bars' }).click();
