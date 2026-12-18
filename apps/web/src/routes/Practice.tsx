@@ -861,9 +861,13 @@ function PracticeView({
     renderer.chordLabels = chordLabels.current;
     renderer.spelledNames = spelledNames.current;
     // Its height rounded down, not to the nearest pixel (clientHeight): the bars can be a
-    // fraction of a pixel tall (Large print), and half a pixel more canvas scrolled the page.
+    // fraction of a pixel tall (Large print), and half a pixel more canvas scrolled the page. The
+    // computed height is the layout's, untouched by a route transition's transform.
     const fit = () =>
-      renderer.resize(wrap.clientWidth, Math.floor(wrap.getBoundingClientRect().height));
+      renderer.resize(
+        wrap.clientWidth,
+        Math.floor(parseFloat(getComputedStyle(wrap).height) || wrap.clientHeight),
+      );
     const ro = new ResizeObserver(fit);
     ro.observe(wrap);
     fit();

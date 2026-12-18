@@ -59,7 +59,8 @@ the sizes above in any language, except the Sheet at 820×375 (16 px; 39 px with
 Score at 820×375 with Large print (3 px), and the Sheet at 700×450 with Large print in German and
 French (13 and 14 px). At 320×744 the bars take 157 px in English and 199 px in German and French
 (254 to 303 px with Large print). With the loop bar open the falling notes and the Score keep the
-page still at ⅓ width.
+page still at ⅓ width; the Sheet then still scrolls at 320×744 in German and French (11 and
+15 px) and at 700×450 (11 to 24 px).
 
 ## Consequences
 
@@ -72,8 +73,9 @@ page still at ⅓ width.
   before a run, so that is the trade; the view in use is always visible as the view itself.
 - **Still scrolling** (left for a later change, not hidden): the Sheet's page view at 375 px tall,
   where the page view's floor (150 px) and the keyboard's (150 px) leave 75 px for the bars; the
-  Sheet with Large print at 700×450 in German and French; the loop bar, 70 to 170 px tall, with
-  Large print or on short landscape windows (the crowded layout tests keep allowing the page to
+  Sheet with Large print at 700×450 in German and French; the Sheet with the loop bar open at
+  ⅓ width in German and French and at 700×450; the loop bar, 70 to 170 px tall, with Large print
+  or on short landscape windows (the crowded layout tests keep allowing the page to
   scroll at 1180×521, 320×744, 375×600 and 700×450, and no longer at 1194×600 and 375×834); and
   the Score at 820×375 with Large print, by 3 px. Making the loop bar compact is the next step if
   learners report it.
@@ -93,4 +95,4 @@ page still at ⅓ width.
 - **Making the bar scroll sideways.** Hides controls with no sign that they are there, and a
   sideways swipe on the bar is easy to mistake for a drag on the falling notes.
 - **Shrinking the floors of the score and the keyboard.** They keep the keys playable and a line
-  of music readable (ADR history in P5-09); lowering them trades one problem for another.
+  of music readable (PLAN.md, P5-09); lowering them trades one problem for another.
