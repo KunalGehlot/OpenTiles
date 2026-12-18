@@ -7,6 +7,8 @@ import {
   memoryMailer,
   openDatabase,
 } from '@opentiles/sync-api';
+import type { SongNote } from '@opentiles/song-model';
+import { replaceNotes } from '../src/library/store';
 import { SyncController, syncDb } from '../src/sync/local';
 import { db } from '../src/storage/db';
 import {
@@ -312,5 +314,54 @@ describe('encrypted sync from the web app', () => {
     const [onC] = await allLibraryItems();
     expect(onC?.title).toBe('Sheet Piece');
     expect(onC && 'sheet' in onC).toBe(false);
+  });
+
+  it('carries a piece whose file was read again, though its name, size and settings stay', async () => {
+    const s = server();
+    const signIn = async () => {
+      const c = s.controller();
+      await c.init();
+      await c.startEmailSignIn('pianist@example.org');
+      await c.finishEmailSignIn({ token: s.lastToken() });
+      return c;
+    };
+    const a = await signIn();
+    await a.createLibraryKey(PASS);
+    const piece = item('Read Again');
+    const id = await addLibraryItem(piece);
+    await db.progress.put({
+      key: `library:${id}`,
+      bestAccuracy: 0.7,
+      runs: 3,
+      lastPlayedAt: 1,
+      secondsPractised: 40,
+    });
+    await a.syncNow();
+    // Today's importer reads more from the same file (P5-13): only the song differs.
+    const note: SongNote = {
+      id: 'n0',
+      pitch: 60,
+      startBeat: 0,
+      durationBeats: 1,
+      hand: 'right',
+      staff: 1,
+      voice: 1,
+      part: 0,
+      measureIndex: 0,
+      sourceRefs: [],
+    };
+    await replaceNotes(id, { ...piece, song: { ...piece.song, notes: [note] } });
+    expect((await a.syncNow()).pushed).toBe(1);
+    expect((await a.syncNow()).pushed).toBe(0);
+
+    await wipeDevice();
+    const b = await signIn();
+    expect(await b.unlock({ passphrase: PASS })).toBe(true);
+    await b.syncNow();
+    const [onB] = await allLibraryItems();
+    expect(onB?.song.notes).toHaveLength(1);
+    expect(await db.progress.get(`library:${onB?.id}`)).toMatchObject({ runs: 3 });
+    // B took the piece as it came, so it has nothing of its own to send back.
+    expect((await b.syncNow()).pushed).toBe(0);
   });
 });

@@ -60,3 +60,22 @@ export function savePieceShift(key: string, shift: number): Promise<void> {
     .catch(() => {});
   return saving;
 }
+
+/**
+ * Moves a piece's shift to the key it is known by now: a library piece whose file was replaced by
+ * one of another name (P5-13) keeps the key the learner chose for it. Queued with the saves.
+ */
+export function movePieceShift(from: string, to: string): Promise<void> {
+  if (from === to) return saving;
+  saving = saving
+    .then(async () => {
+      const shifts = await read();
+      const shift = shifts[from];
+      if (shift === undefined) return;
+      delete shifts[from];
+      shifts[to] = shift;
+      await setSetting(PIECE_SHIFTS_KEY, normaliseShifts(shifts));
+    })
+    .catch(() => {});
+  return saving;
+}
