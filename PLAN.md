@@ -53,8 +53,7 @@ they arrive.
 
 **Now**
 
-1. **P5-09** Compact practice controls on short and ⅓-width windows (the tempo, the metronome and
-   the view switch move into Options there), so the score never needs the page to scroll.
+1. **P5-08** Library preview before opening, and collections.
 
 **Alongside** (built by a contributor)
 
@@ -65,14 +64,13 @@ they arrive.
 
 **Next**
 
-2. **P5-08** Library preview before opening, and collections.
+2. **P4-19** A choice of audio output device for this device's piano (where the browser offers it).
 
 **Later** (in this order unless the maintainer reorders it)
 
-3. **P4-19** A choice of audio output device for this device's piano (where the browser offers it).
-4. **P5-06** Free play with recording and listen-back (needs an ADR and the lawyer's answer, P2-18).
-5. **P3-03** Encrypted sync goes live (needs the open decisions below and EU storage).
-6. **P4-05** Teacher features, **P4-03** courses, **P4-01** optical music recognition.
+3. **P5-06** Free play with recording and listen-back (needs an ADR and the lawyer's answer, P2-18).
+4. **P3-03** Encrypted sync goes live (needs the open decisions below and EU storage).
+5. **P4-05** Teacher features, **P4-03** courses, **P4-01** optical music recognition.
 
 **Waiting on the maintainer** (no code until they act or decide)
 
@@ -138,6 +136,7 @@ and the device; a failure becomes a task at the top of the queue.
 | v0.7.0: a MIDI piece's grace notes in the Score tab; MuseScore and ABC dynamics heard  | Both   | P5-13           | open                                 |
 | v0.7.0: Update a piece from a newer file and read it again; progress and PDF stay      | Both   | P5-13           | open                                 |
 | v0.8.0: a rhythm drill counted in and judged on time; accidentals drawn and asked for  | Both   | P5-05           | open                                 |
+| v0.9.0: at ⅓ width and short: tempo, metronome and view in Options; the page stays     | Both   | P5-09           | open                                 |
 | Frame time on an older iPad (falling notes, score, Player)                             | Both   | P4-11, P5-10    | open                                 |
 | The richer piano and the Player's room; stand mode                                     | Both   | P6-15, P6-17    | open                                 |
 | The Player over USB audio, and whether the microphone hears it                         | Safari | P6-13           | open                                 |
@@ -589,9 +588,16 @@ images, sounds or fonts, and credit the inspiration in [CREDITS.md](CREDITS.md).
       whole on a short window, a "Sound paused by the device" line while iPadOS holds the sound up
       (nothing queues up meanwhile; the tap that brings it back is heard), a key on a USB keyboard
       brings the sound back in the iPad app, and an unplugged keyboard lets go of its own keys only;
-      the practice screen marks itself ready for the tests (`data-ready`). Left: compact controls for
-      short and ⅓-width windows (queue, Later) and the real-iPad checks in the
-      [checklist](#ipad-device-checklist).
+      the practice screen marks itself ready for the tests (`data-ready`). Done (2026-12-18, v0.9.0,
+      ADR 0029): on a ⅓-width or short window (at most 30 rem wide or 32.5 rem tall, in rem of the
+      page's root size, so Large print counts) the tempo, the metronome and the view switch move
+      from the practice bar to the top of Options, with their names; the panel ends above the
+      window's bottom and scrolls inside, the click volume is kept when it opens again, and the
+      falling notes no longer scroll the page by a pixel. The page now stays still without the loop
+      bar at ⅓ width and at 700×450, and with Large print at 1194×600 and 1180×521, in English,
+      German and French. Still scrolling (ADR 0029): the Sheet at 375 px tall, the Sheet with Large
+      print at 700×450 in German and French, and the loop bar on short windows with Large print.
+      Left: the real-iPad checks in the [checklist](#ipad-device-checklist).
 - [ ] **P5-10** (human) Release gate: frame time on an older iPad, a MIDI keyboard on an iPad through
       the iPad app (Safari has no Web MIDI; Firefox confirmed working 2026-10-09), legal consultation (P2-18), trademark (the domain
       opentiles.site was registered on 2026-10-10), a native German read-through, README
@@ -1035,10 +1041,14 @@ Record the outcome as an ADR in `docs/adr/` and tick it here.
 
 ## Changelog
 
+- **2026-12-18** — v0.9.0, compact practice controls (P5-09; ADR 0029). On a ⅓-width or short
+  window, with Large print as well, the tempo, the metronome and the view switch move from the
+  practice bar to the top of Options, so the falling notes and the score keep the room and the page
+  stays still; what still scrolls is listed in the ADR. P5-08 is Now and P4-19 Next.
 - **2026-12-18** — v0.8.0, sight-reading beyond the key and in time (P5-05; ADR 0028). Drills can
   have a few or many notes outside the key, with accidentals that hold to the end of their bar and
-  courtesy accidentals in brackets after it, and rhythms in three levels (halves and wholes, then
-  eighths and dotted halves, then dotted quarters, syncopation, eighth rests and ties) played along
+  courtesy accidentals in brackets after it, and rhythms in three levels (minims and semibreves,
+  then quavers and dotted minims, then dotted crotchets, syncopation, quaver rests and ties) played along
   at 60, 80 or 100 after a count-in and judged on time. Links to earlier drills give the same
   drills. P5-09 is Now and P5-08 Next.
 - **2026-12-18** — v0.7.0, the import gaps (P5-14, P5-18, P5-13; ADR 0027). The learner's PDF
