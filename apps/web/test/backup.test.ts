@@ -339,6 +339,15 @@ describe('backup with sheet music', () => {
     });
   });
 
+  it('keeps when a piece’s notes were last updated (P5-13)', async () => {
+    await addLibraryItem({ ...item('Updated Piece', [1, 2], 7000), updatedAt: 8000 });
+    const file = await createBackupFile(PASS, weak);
+    await clearAll();
+    await restoreBackupFile(file, { passphrase: PASS });
+    const [restored] = await allLibraryItems();
+    expect(restored?.updatedAt).toBe(8000);
+  });
+
   it('restores a backup made before pieces had sheet music', async () => {
     // What older versions wrote: library items with no `sheet` key at all.
     const summary = await mergeBackupData({

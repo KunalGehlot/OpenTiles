@@ -186,6 +186,8 @@ function asLibraryItem(v: unknown): BackupLibraryItem | null {
       : { transpose: 0, swapHands: false },
     tags: Array.isArray(v.tags) ? v.tags.filter((t): t is string => typeof t === 'string') : [],
     addedAt: v.addedAt,
+    // When its notes were last replaced from a file (P5-13); absent in older backups.
+    ...(isFiniteNumber(v.updatedAt) ? { updatedAt: v.updatedAt } : {}),
     originalId: typeof v.originalId === 'number' ? v.originalId : null,
     ...(sheet ? { sheet } : {}),
   };
