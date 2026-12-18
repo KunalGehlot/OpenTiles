@@ -234,6 +234,26 @@ describe('notes outside the key (P5-05)', () => {
     expect(courtesy).toBeGreaterThan(10);
   });
 
+  it('never puts the same key twice in a row under two spellings', () => {
+    for (let fifths = -3; fifths <= 3; fifths++) {
+      for (let seed = 1; seed <= 200; seed++) {
+        const notes = generateDrill(opts({ fifths, level: 2, accidentals: 2, seed })).notes;
+        notes.forEach((n, i) => {
+          const before = notes[i - 1];
+          if (before && before.step !== n.step)
+            expect(n.pitch, `${fifths} ${seed}`).not.toBe(before.pitch);
+        });
+      }
+    }
+  });
+
+  it('gives an accidentals drill without a rhythm one link whatever tempo was saved', () => {
+    const a = drillId(normaliseDrillOptions({ ...DRILL_DEFAULTS, accidentals: 1, tempo: 80 }));
+    const b = drillId(normaliseDrillOptions({ ...DRILL_DEFAULTS, accidentals: 1, tempo: 100 }));
+    expect(a).toBe(b);
+    expect(a.endsWith('.1.0.60')).toBe(true);
+  });
+
   it('keeps a drill in the key when asked to, and alters about one note in three when many', () => {
     const count = (accidentals: 0 | 1 | 2) =>
       Array.from({ length: 20 }, (_, seed) => generateDrill(opts({ accidentals, seed: seed + 1 })))

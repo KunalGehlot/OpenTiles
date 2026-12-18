@@ -80,6 +80,10 @@ describe('drills in the app', () => {
       rhythm: 2,
       tempo: 80,
     });
+    // Accidentals alone are not played at a tempo: one link, whatever tempo was saved.
+    expect(drillRoute({ ...DEFAULT_DRILL_PREFS, accidentals: 1, tempo: 100 }, 42)).toMatchObject({
+      id: 'treble.0.1.notes.8.42.1.0.60',
+    });
     // Without them, the link is the one it always was.
     expect(drillRoute(DEFAULT_DRILL_PREFS, 42)).toEqual({
       name: 'practice',

@@ -157,8 +157,8 @@ the notes and a lit key to press. The next drill starts as soon as one ends.
 
 - **Accidentals** adds a few or many notes outside the key: sharps, flats and naturals, each holding
   to the end of its bar, with a reminder (in brackets) in the bar after.
-- **Rhythm** turns the quarter notes, read at your own pace, into rhythms to play in time: halves and
-  wholes, then eighths and dotted notes, then syncopation and ties. A rhythm drill plays along at the
+- **Rhythm** turns the crotchets, read at your own pace, into rhythms to play in time: minims and
+  semibreves, then quavers and dotted notes, then syncopation and ties. A rhythm drill plays along at the
   **Tempo** you choose, after a count-in, and the result says how many notes were on time, early,
   late or missed.
 

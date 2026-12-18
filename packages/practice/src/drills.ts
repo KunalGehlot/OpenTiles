@@ -109,6 +109,7 @@ export function normaliseDrillOptions(
     return Number.isInteger(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
   };
   const tempo = int(value.tempo, 1, 400, d.tempo);
+  const rhythm = int(value.rhythm, 0, 3, d.rhythm) as DrillRhythm;
   return {
     clef: value.clef === 'bass' || value.clef === 'both' ? value.clef : 'treble',
     fifths: int(value.fifths, -3, 3, d.fifths),
@@ -117,8 +118,9 @@ export function normaliseDrillOptions(
     bars: int(value.bars, 1, 32, d.bars),
     seed: int(value.seed, 0, 2 ** 31 - 1, d.seed),
     accidentals: int(value.accidentals, 0, 2, d.accidentals) as DrillAccidentals,
-    rhythm: int(value.rhythm, 0, 3, d.rhythm) as DrillRhythm,
-    tempo: DRILL_TEMPOS.includes(tempo) ? tempo : d.tempo,
+    rhythm,
+    // Only a rhythm is played at a tempo: without one, one drill has one link.
+    tempo: rhythm > 0 && DRILL_TEMPOS.includes(tempo) ? tempo : d.tempo,
   };
 }
 
@@ -234,8 +236,17 @@ function alterSome(o: DrillOptions, notes: DrillNote[], slots: readonly Slot[]):
       if (before.clef !== n.clef || Math.abs(before.step - n.step) !== 1) return;
     }
     if (rand() >= share) return;
-    n.alter = outsideAlter(letterOf(n.step), o.fifths);
-    n.pitch = pitchOf(n.step, n.alter);
+    const alter = outsideAlter(letterOf(n.step), o.fifths);
+    const pitch = pitchOf(n.step, alter);
+    // Not the key of the note before or after under another name (D♯ next to E♭).
+    const after = notes[i + 1];
+    if (
+      (before && before.step !== n.step && before.pitch === pitch) ||
+      (after && after.step !== n.step && after.pitch === pitch)
+    )
+      return;
+    n.alter = alter;
+    n.pitch = pitch;
   });
 }
 
@@ -571,7 +582,9 @@ export function generateDrill(
 export function drillId(o: DrillOptions): string {
   const base = [o.clef, o.fifths, o.level, o.kind, o.bars, o.seed];
   if (o.accidentals === 0 && o.rhythm === 0) return base.join('.');
-  return [...base, o.accidentals, o.rhythm, o.tempo].join('.');
+  return [...base, o.accidentals, o.rhythm, o.rhythm > 0 ? o.tempo : DRILL_DEFAULTS.tempo].join(
+    '.',
+  );
 }
 
 export function parseDrillId(id: string): DrillOptions {

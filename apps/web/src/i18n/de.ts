@@ -954,11 +954,11 @@ export const de: Readonly<Record<string, string>> = {
   'A few': 'Einige',
   Many: 'Viele',
   Rhythm: 'Rhythmus',
-  'Quarter notes are read at your own pace. Rhythms are played along at a tempo, after a count-in, and judged on time.':
+  'Crotchets are read at your own pace. Rhythms are played along at a tempo, after a count-in, and judged on time.':
     'Viertelnoten liest du in deinem eigenen Tempo. Rhythmen spielst du nach einem Einzählen im Tempo mit, und es zählt, ob du rechtzeitig spielst.',
-  'Quarter notes, at your pace': 'Viertelnoten, in deinem Tempo',
-  'Halves and wholes': 'Halbe und Ganze',
-  'With eighths': 'Mit Achteln',
+  'Crotchets, at your pace': 'Viertelnoten, in deinem Tempo',
+  'Minims and semibreves': 'Halbe und Ganze',
+  'With quavers': 'Mit Achteln',
   'With dotted notes and ties': 'Mit punktierten Noten und Haltebögen',
   '{bpm} beats a minute': '{bpm} Schläge pro Minute',
   'Note names under the notes': 'Notennamen unter den Noten',

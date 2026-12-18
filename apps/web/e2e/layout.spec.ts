@@ -91,6 +91,8 @@ for (const language of ['en', 'de', 'fr']) {
   }) => {
     await page.addInitScript((lang) => {
       localStorage.setItem('opentiles:setting:app', JSON.stringify({ language: lang }));
+      // A rhythm chosen, so the Sight-reading page shows its Tempo row too (P5-05).
+      localStorage.setItem('opentiles:setting:drillPrefs', JSON.stringify({ rhythm: 2 }));
     }, language);
     await page.setViewportSize(SPLIT_VIEW_THIRD);
     for (const url of [

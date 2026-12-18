@@ -149,16 +149,16 @@ function SightReading() {
         <Setting
           label={t('Rhythm')}
           hint={t(
-            'Quarter notes are read at your own pace. Rhythms are played along at a tempo, after a count-in, and judged on time.',
+            'Crotchets are read at your own pace. Rhythms are played along at a tempo, after a count-in, and judged on time.',
           )}
         >
           <select
             value={p.rhythm}
             onChange={(e) => set({ rhythm: Number(e.target.value) as DrillPrefs['rhythm'] })}
           >
-            <option value={0}>{t('Quarter notes, at your pace')}</option>
-            <option value={1}>{t('Halves and wholes')}</option>
-            <option value={2}>{t('With eighths')}</option>
+            <option value={0}>{t('Crotchets, at your pace')}</option>
+            <option value={1}>{t('Minims and semibreves')}</option>
+            <option value={2}>{t('With quavers')}</option>
             <option value={3}>{t('With dotted notes and ties')}</option>
           </select>
         </Setting>

@@ -27,7 +27,7 @@ test('a drill is chosen, read from the score with nothing given away, and timed'
 }) => {
   await page.goto('./#/drills/sight-reading');
   await expect(page.getByRole('heading', { level: 1, name: 'Sight-reading' })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Key' }).selectOption({ label: 'G major' });
+  await page.getByRole('combobox', { name: 'Key', exact: true }).selectOption({ label: 'G major' });
   await page.getByRole('link', { name: 'Start a drill' }).click();
   await expect(page).toHaveURL(/#\/practice\/drill\/treble\.1\.1\.notes\.8\.\d+$/);
   // The chosen drill's seed is random, and one in five in G major opens on F♯, a black key the
@@ -110,7 +110,7 @@ test('a rhythm drill is chosen with its tempo and plays along after a count-in (
   await page.goto('./#/drills/sight-reading');
   const tempo = page.getByRole('combobox', { name: 'Tempo', exact: true });
   await expect(tempo).toHaveCount(0);
-  await page.getByRole('combobox', { name: 'Rhythm' }).selectOption({ label: 'With eighths' });
+  await page.getByRole('combobox', { name: 'Rhythm' }).selectOption({ label: 'With quavers' });
   await expect(tempo).toHaveValue('60');
   await tempo.selectOption('100');
   await page.getByRole('combobox', { name: 'Accidentals' }).selectOption({ label: 'A few' });
@@ -118,7 +118,7 @@ test('a rhythm drill is chosen with its tempo and plays along after a count-in (
     'href',
     /drill\/treble\.0\.1\.notes\.8\.\d+\.1\.2\.100$/,
   );
-  // One bar of halves, wholes and quarter rests at 100 beats a minute; nothing played.
+  // One bar of minims, semibreves and crotchet rests at 100 beats a minute; nothing played.
   await page.goto('./#/practice/drill/treble.0.1.notes.1.5.0.1.100');
   await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: 'Play along' })).toHaveAttribute(
@@ -137,12 +137,18 @@ test('a rhythm drill is chosen with its tempo and plays along after a count-in (
     },
   );
   await expect(page.getByTestId('drill-speed')).toHaveCount(0);
+  // The next drill keeps the link's rhythm and tempo, whatever was saved before.
+  await expect(page.getByRole('link', { name: 'Next drill' })).toHaveAttribute(
+    'href',
+    /drill\/treble\.0\.1\.notes\.8\.\d+\.0\.1\.100$/,
+  );
 });
 
 test('a note outside the key is drawn with its accidental and asked for as it sounds (P5-05)', async ({
   page,
 }) => {
-  // A one-bar drill in C major around middle C whose first note is a sharp (C♯, D♯, F♯ or G♯).
+  // A one-bar drill in C major around middle C whose first note is outside the key, on a black
+  // key: C♯, E♭, F♯ or G♯.
   const keyFor: Record<number, string> = { 61: 'KeyW', 63: 'KeyE', 66: 'KeyT', 68: 'KeyY' };
   const seed = Array.from({ length: 200 }, (_, i) => i + 1).find(
     (s) =>
@@ -157,7 +163,7 @@ test('a note outside the key is drawn with its accidental and asked for as it so
   await practiceReady(page);
   const stats = page.locator('.stats');
   await expect(stats).toContainText('Step 1/');
-  // The white key below it is not the note; the black key is.
+  // A white key beside it is not the note; the black key is.
   const white: Record<number, string> = { 61: 'KeyA', 63: 'KeyS', 66: 'KeyF', 68: 'KeyG' };
   await page.keyboard.press(white[first?.pitch ?? 61] ?? 'KeyA');
   await expect(stats).toContainText('Step 1/');

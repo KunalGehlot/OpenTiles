@@ -326,7 +326,17 @@ export function Practice({
           drill: {
             kind: 'sight',
             guide: drillPrefs.showKeys ? 'keys' : 'none',
-            prefs: drillPrefs,
+            // The next drill keeps this one's choices: a link may name others than those saved.
+            prefs: {
+              ...drillPrefs,
+              clef: d.options.clef,
+              fifths: d.options.fifths,
+              level: d.options.level,
+              kind: d.options.kind,
+              accidentals: d.options.accidentals,
+              rhythm: d.options.rhythm,
+              tempo: d.options.tempo,
+            },
             atTempo: d.options.rhythm > 0,
           },
         };
