@@ -12,7 +12,12 @@ import {
 } from '@opentiles/vault';
 import type { SheetMap } from '@opentiles/sheet';
 import type { Song } from '@opentiles/song-model';
-import { cleanCollections } from '../library/collections';
+import {
+  cleanCollections,
+  collectionNames,
+  joinedTo,
+  sameCollection,
+} from '../library/collections';
 import { db } from '../storage/db';
 import type { DayStat, LibraryItem, Progress, Setting, SheetAttachment } from '../storage/db';
 import {
@@ -261,11 +266,22 @@ export async function mergeBackupData(data: BackupData): Promise<RestoreSummary>
     async () => {
       // Old id on the backup's device -> id on this device.
       const idMap = new Map<number, number>();
+      // The collections here, so that the backup's spelt differently join them (ADR 0030).
+      const names = collectionNames(await db.library.toArray()).map((c) => c.name);
+      const spelt = (incoming: string[]) => {
+        const joined = joinedTo(incoming, names);
+        for (const n of joined) if (!names.some((e) => sameCollection(e, n))) names.push(n);
+        return joined;
+      };
       for (const { item, fp } of incoming) {
         let id = known.get(fp);
         if (id === undefined) {
-          const { originalId: _drop, ...rest } = item;
-          id = await addLibraryItem(rest);
+          const { originalId: _drop, collections, ...rest } = item;
+          const joined = collections ? spelt(collections) : [];
+          id = await addLibraryItem({
+            ...rest,
+            ...(joined.length > 0 ? { collections: joined } : {}),
+          });
           known.set(fp, id);
           summary.added += 1;
         } else {
@@ -274,7 +290,7 @@ export async function mergeBackupData(data: BackupData): Promise<RestoreSummary>
           if (item.collections && item.collections.length > 0) {
             const row = await db.library.get(id);
             const mine = row?.collections ?? [];
-            const both = cleanCollections([...mine, ...item.collections]);
+            const both = cleanCollections([...mine, ...spelt(item.collections)]);
             if (both.length > mine.length) await db.library.update(id, { collections: both });
           }
           // The piece got its sheet music on another device after this one restored it.

@@ -7,6 +7,7 @@ import { BookOpen, Eye, Headphones, Play } from 'lucide-react';
 import { noteMarks } from '../practice/overview';
 import { previewFacts } from './preview';
 import { collectionsOf } from './collections';
+import { appSettings } from '../settings/store';
 import { db } from '../storage/db';
 import type { LibraryRow, Progress } from '../storage/db';
 import { href } from '../lib/router';
@@ -52,19 +53,22 @@ function PreviewPanel({
   onListen: () => void;
   onClose: () => void;
 }) {
-  const [progress, setProgress] = useState<Progress | null>(null);
+  // Undefined until it is read; null when there is none. The row shows once it is known.
+  const [progress, setProgress] = useState<Progress | null | undefined>(undefined);
   useEffect(() => {
     let cancelled = false;
     void db.progress
       .get(`library:${id}`)
       .then((p) => !cancelled && setProgress(p ?? null))
-      .catch(() => {});
+      .catch(() => {
+        // Not read: the row stays away rather than say the piece was never practised.
+      });
     return () => {
       cancelled = true;
     };
   }, [id]);
   const sheetOnly = isSheetOnly(row);
-  const facts = previewFacts(row.song);
+  const facts = previewFacts(row.song, appSettings().noteSpelling);
   const practice = href({ name: 'practice', source: 'library', id: String(id) });
   const hands = {
     both: t('Both hands'),
@@ -75,14 +79,15 @@ function PreviewPanel({
   const collections = collectionsOf(row);
   const rows: [string, string][] = [
     ...(row.song.composer ? ([[t('Composer'), row.song.composer]] as [string, string][]) : []),
-    ...(facts.key ? ([[t('Key'), facts.key]] as [string, string][]) : []),
-    ...(facts.time ? ([[t('Time signature'), facts.time]] as [string, string][]) : []),
-    ...(facts.bpm !== undefined
-      ? ([[t('Tempo'), t('{bpm} beats a minute', { bpm: facts.bpm })]] as [string, string][])
-      : []),
+    // A sheet-only piece's song holds no notes and placeholder timing: nothing to tell from it.
     ...(sheetOnly
       ? []
       : ([
+          ...(facts.key ? [[t('Key'), facts.key]] : []),
+          ...(facts.time ? [[t('Time signature'), facts.time]] : []),
+          ...(facts.bpm !== undefined
+            ? [[t('Tempo'), t('{bpm} beats a minute', { bpm: facts.bpm })]]
+            : []),
           [t('Bars'), String(facts.bars)],
           [t('Length'), facts.length],
           [t('Hands'), hands],
@@ -93,15 +98,19 @@ function PreviewPanel({
     ...(collections.length > 0
       ? ([[t('Collections'), collections.join(' · ')]] as [string, string][])
       : []),
-    [
-      t('Your best'),
-      progress && progress.runs > 0
-        ? t('{percent} %, last practised on {date}', {
-            percent: Math.round(progress.bestAccuracy * 100),
-            date: new Date(progress.lastPlayedAt).toLocaleDateString(locale()),
-          })
-        : t('Not practised yet'),
-    ],
+    ...(progress === undefined
+      ? []
+      : ([
+          [
+            t('Your best'),
+            progress && progress.runs > 0
+              ? t('{percent} %, last practised on {date}', {
+                  percent: Math.round(progress.bestAccuracy * 100),
+                  date: new Date(progress.lastPlayedAt).toLocaleDateString(locale()),
+                })
+              : t('Not practised yet'),
+          ],
+        ] as [string, string][])),
   ];
   return (
     <div className="panel stack piece-preview">

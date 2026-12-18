@@ -31,7 +31,7 @@ import {
 } from '@opentiles/vault';
 import type { Song } from '@opentiles/song-model';
 import { asSheetAttachment, isDeviceSetting } from '../backup/backup';
-import { cleanCollections } from '../library/collections';
+import { cleanCollections, collectionNames, joinedTo } from '../library/collections';
 import { reloadAppSettings } from '../settings/store';
 import { createPasskey, getPasskey } from './webauthn';
 import { db } from '../storage/db';
@@ -452,7 +452,15 @@ export class SyncController {
     if (!isObj(d) || typeof d.title !== 'string' || !(d.bytes instanceof Uint8Array)) return;
     // The record replaces the local item, sheet music and collections included (ADR 0018, 0030).
     const sheet = asSheetAttachment(d.sheet);
-    const collections = cleanCollections(d.collections);
+    // Spelt like the collections already here, so "recital" joins "Recital".
+    const incoming = cleanCollections(d.collections);
+    const collections =
+      incoming.length > 0
+        ? joinedTo(
+            incoming,
+            collectionNames(await db.library.toArray()).map((c) => c.name),
+          )
+        : [];
     const item: LibraryItem = {
       title: d.title,
       fileName: String(d.fileName ?? ''),

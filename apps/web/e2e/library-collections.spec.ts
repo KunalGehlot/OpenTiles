@@ -42,7 +42,7 @@ const filter = (page: Page): Locator => page.locator('.collection-filter');
 /** Puts a piece in a collection from its card, a new one or one there already. */
 async function putIn(page: Page, title: string, name: string): Promise<void> {
   const c = card(page, title);
-  await c.getByRole('button', { name: 'Collections', exact: true }).click();
+  await c.getByRole('button', { name: `Collections for ${title}` }).click();
   const panel = c.locator('.popover__panel');
   const box = panel.getByRole('checkbox', { name, exact: true });
   if ((await box.count()) > 0) {
@@ -62,10 +62,15 @@ test('a piece is previewed before it is opened, from what the library already ho
   page,
 }) => {
   await importPiece(page, 'Little Steps', TWO_BARS, true);
-  const engraver: string[] = [];
+  // A fresh page on the library, watched from its first request: what the preview loads is new.
+  const HEAVY = /verovio|pdf[.-]|pdf\.worker|samples\/piano/i;
+  const heavy: string[] = [];
   page.on('request', (r) => {
-    if (/verovio|pdf\.worker|soundfont|\.sf2/i.test(r.url())) engraver.push(r.url());
+    if (HEAVY.test(r.url())) heavy.push(r.url());
   });
+  await page.reload();
+  await expect(page.locator('.library-item')).toHaveCount(1);
+  const before = heavy.length;
   const preview = card(page, 'Little Steps').getByRole('button', {
     name: 'Preview Little Steps',
   });
@@ -85,8 +90,12 @@ test('a piece is previewed before it is opened, from what the library already ho
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(preview).toBeFocused();
-  // Nothing heavy was loaded for it: no engraver, no PDF reader, no sounds.
-  expect(engraver).toEqual([]);
+  // Nothing heavy was loaded for it: no engraver, no PDF reader, no sounds, no engine.
+  expect(heavy.slice(before)).toEqual([]);
+  const resources = await page.evaluate(() =>
+    performance.getEntriesByType('resource').map((e) => e.name),
+  );
+  expect(resources.filter((r) => /verovio|pdf\.worker|samples\/piano/i.test(r))).toEqual([]);
   await preview.click();
   await dialog.getByRole('link', { name: 'Practise' }).click();
   await expect(page).toHaveURL(/#\/practice\/library\/\d+$/);
@@ -142,7 +151,7 @@ test('pieces go into collections, which filter the library, are renamed and dele
   await expect(page.locator('.library-item')).toHaveCount(2);
 
   // Taking a piece out, and deleting a piece, leave the collection with the rest.
-  await card(page, 'Gavotte').getByRole('button', { name: 'Collections', exact: true }).click();
+  await card(page, 'Gavotte').getByRole('button', { name: 'Collections for Gavotte' }).click();
   await card(page, 'Gavotte').getByRole('checkbox', { name: 'Recital', exact: true }).uncheck();
   await page.keyboard.press('Escape');
   await expect(filter(page).getByRole('button')).toHaveText(['All pieces', 'Recital 1']);

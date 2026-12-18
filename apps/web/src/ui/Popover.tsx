@@ -14,6 +14,7 @@ export function Popover({
   value,
   className,
   title,
+  name,
   align = 'end',
 }: {
   /** The button's text and the panel's accessible name. */
@@ -25,6 +26,8 @@ export function Popover({
   /** Extra classes for the button, such as a warning state. */
   className?: string;
   title?: string;
+  /** The button's accessible name when the label alone would not tell several apart. */
+  name?: string;
   /** Which edge of the button the panel lines up with: the end suits the header's last buttons. */
   align?: 'start' | 'end';
 }) {
@@ -112,7 +115,7 @@ export function Popover({
         type="button"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        aria-label={value === undefined ? undefined : `${label}: ${value}`}
+        aria-label={name ?? (value === undefined ? undefined : `${label}: ${value}`)}
         className={className}
         title={title}
         onClick={() => {

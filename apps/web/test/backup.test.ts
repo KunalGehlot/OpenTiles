@@ -330,6 +330,20 @@ describe('backup with collections', () => {
     expect(byTitle.get('Damaged Piece')?.collections).toEqual(['Two words', 'x'.repeat(60)]);
   });
 
+  it('spells the backup’s collections as the ones here, new pieces and old', async () => {
+    await addLibraryItem({ ...item('Here', [1], 1000), collections: ['Recital'] });
+    const added = {
+      ...item('Arriving', [2], 2000),
+      originalId: 5,
+      collections: ['recital', 'NEW'],
+    };
+    const known = { ...item('Here', [1], 1000), originalId: 6, collections: ['RECITAL', 'new'] };
+    await mergeBackupData({ library: [added, known], progress: {}, settings: [] });
+    const byTitle = new Map((await allLibraryItems()).map((i) => [i.title, i]));
+    expect(byTitle.get('Arriving')?.collections).toEqual(['Recital', 'NEW']);
+    expect(byTitle.get('Here')?.collections).toEqual(['Recital', 'NEW']);
+  });
+
   it('gives a piece already here the backup’s collections as well as its own', async () => {
     const here = await addLibraryItem({ ...item('Minuet', [5, 6], 1000), collections: ['Mine'] });
     const backup = {

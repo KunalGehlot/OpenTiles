@@ -1,7 +1,7 @@
 // What a library piece's preview says before it is opened (P5-08, ADR 0030), from its song alone.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Song, SongNote } from '@opentiles/song-model';
-import { keyName, minutesAndSeconds, previewFacts } from '../src/library/preview';
+import { keyName, keyOf, minutesAndSeconds, previewFacts } from '../src/library/preview';
 import { setNoteLabelStyle } from '../src/lib/notes';
 import { setLanguage } from '../src/i18n';
 
@@ -58,11 +58,61 @@ describe('the preview', () => {
     expect(keyName(-6)).toBe('G♭ major');
   });
 
+  it('names every key from seven flats to seven sharps, major and minor', () => {
+    const major = [
+      'C♭',
+      'G♭',
+      'D♭',
+      'A♭',
+      'E♭',
+      'B♭',
+      'F',
+      'C',
+      'G',
+      'D',
+      'A',
+      'E',
+      'B',
+      'F♯',
+      'C♯',
+    ];
+    const minor = [
+      'A♭',
+      'E♭',
+      'B♭',
+      'F',
+      'C',
+      'G',
+      'D',
+      'A',
+      'E',
+      'B',
+      'F♯',
+      'C♯',
+      'G♯',
+      'D♯',
+      'A♯',
+    ];
+    for (let fifths = -7; fifths <= 7; fifths += 1) {
+      expect(keyName(fifths, 'major'), `${fifths} major`).toBe(`${major[fifths + 7]} major`);
+      expect(keyName(fifths, 'minor'), `${fifths} minor`).toBe(`${minor[fifths + 7]} minor`);
+    }
+  });
+
+  it('gives both keys when the file names no mode', () => {
+    expect(keyOf(0, undefined)).toBe('C major or A minor');
+    expect(keyOf(-1, 'minor')).toBe('D minor');
+  });
+
   it('names the key in the learner’s language and note names', () => {
     setLanguage('de');
     setNoteLabelStyle('german');
     expect(keyName(-2)).toBe('B-Dur');
     expect(keyName(5)).toBe('H-Dur');
+    expect(keyName(-7)).toBe('Ces-Dur');
+    // A minor key's tonic is written small in German.
+    expect(keyName(1, 'minor')).toBe('e-Moll');
+    expect(keyName(3, 'minor')).toBe('fis-Moll');
     setLanguage('fr');
     setNoteLabelStyle('fixed-do');
     expect(keyName(1)).toBe('Sol majeur');
@@ -84,6 +134,12 @@ describe('the preview', () => {
       notes: 3,
       range: 'G2 – G5',
     });
+  });
+
+  it('spells the range as the learner chose', () => {
+    const facts = previewFacts(song([note(61, 0, 'right'), note(70, 3, 'right')]), 'flats');
+    expect(facts.range).toBe('D♭4 – B♭4');
+    expect(previewFacts(song([note(61, 0, 'right')]), 'sharps').range).toBe('C♯4 – C♯4');
   });
 
   it('leaves out what the file does not say, and has no range without notes', () => {

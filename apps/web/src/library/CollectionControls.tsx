@@ -1,32 +1,57 @@
 // The learner's collections on the Library page (P5-08, ADR 0030): a row that shows the whole
 // library or one collection, renames or deletes the one shown, and on each card a panel to put the
 // piece in collections or take it out. Everything stays on this device: no export, no link.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FolderPlus, Pencil, Trash2 } from 'lucide-react';
 import { Popover } from '../ui/Popover';
 import {
+  collectionKey,
   collectionsOf,
-  deleteCollection,
   MAX_COLLECTION_NAME,
-  renameCollection,
+  sameCollection,
   setInCollection,
   spellingFor,
 } from './collections';
+import { db } from '../storage/db';
 import type { LibraryRow } from '../storage/db';
 import { t } from '../i18n';
+
+/** Moves the focus to the filter row's pressed button, once the page has drawn it. */
+export function focusShownCollection(): void {
+  requestAnimationFrame(() =>
+    document
+      .querySelector<HTMLButtonElement>('.collection-filter button[aria-pressed="true"]')
+      ?.focus(),
+  );
+}
 
 /** The filter row: the whole library, or one collection, with its rename and delete. */
 export function CollectionFilter({
   names,
   shown,
   onShow,
+  onRename,
+  onDelete,
 }: {
   names: { name: string; count: number }[];
   /** The collection shown, or null for the whole library. */
   shown: string | null;
   onShow: (name: string | null) => void;
+  /** Renames the shown collection and keeps it shown under its new name. */
+  onRename: (from: string, to: string) => Promise<void>;
+  /** Deletes the shown collection and shows the whole library. */
+  onDelete: (name: string) => Promise<void>;
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
+  // The focus goes back to Rename once the form that had it is gone.
+  const focusRename = useRef(false);
+  const renameButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusRename.current && renameButton.current) {
+      renameButton.current.focus();
+      focusRename.current = false;
+    }
+  });
   if (names.length === 0) return null;
   return (
     <>
@@ -37,7 +62,7 @@ export function CollectionFilter({
         {names.map(({ name, count }) => (
           <button
             key={name}
-            aria-pressed={shown === name}
+            aria-pressed={shown !== null && sameCollection(shown, name)}
             onClick={() => {
               setRenaming(null);
               onShow(name);
@@ -49,22 +74,25 @@ export function CollectionFilter({
         ))}
       </div>
       {shown !== null &&
-        (renaming === shown ? (
+        (renaming !== null && sameCollection(renaming, shown) ? (
           <RenameForm
             name={shown}
             onDone={(to) => {
               setRenaming(null);
-              if (to === null) return;
+              if (to === null) {
+                focusRename.current = true;
+                return;
+              }
               const name = spellingFor(
                 to,
-                names.map((n) => n.name).filter((n) => n !== shown),
+                names.map((n) => n.name).filter((n) => !sameCollection(n, shown)),
               );
-              void renameCollection(shown, name).then(() => onShow(name));
+              void onRename(shown, name).then(focusShownCollection, () => {});
             }}
           />
         ) : (
           <div className="row collection-actions">
-            <button className="quiet" onClick={() => setRenaming(shown)}>
+            <button ref={renameButton} className="quiet" onClick={() => setRenaming(shown)}>
               <Pencil /> {t('Rename collection')}
             </button>
             <button
@@ -77,7 +105,7 @@ export function CollectionFilter({
                     }),
                   )
                 ) {
-                  void deleteCollection(shown).then(() => onShow(null));
+                  void onDelete(shown).then(focusShownCollection, () => {});
                 }
               }}
             >
@@ -126,31 +154,53 @@ export function CardCollections({
   row,
   id,
   names,
+  shown,
 }: {
   row: LibraryRow;
   id: number;
   /** Every collection in the library. */
   names: string[];
+  /** The collection the library shows, which this piece leaves the view with when taken out. */
+  shown: string | null;
 }) {
   const mine = collectionsOf(row);
   const [draft, setDraft] = useState('');
-  // A box shows what it was set to at once, until the piece's row comes back changed from the
-  // database (a few milliseconds), so it does not flick back in between.
-  const base = mine.join('\u0000');
+  // A box shows what it was set to at once, while the write is on its way and until the piece's
+  // row comes back changed, so it does not flick back in between. When the row changes, or the
+  // write changed nothing (the piece is gone, or at its limit), the row is what is shown again.
+  const base = mine.map(collectionKey).join('\u0000');
   const [optimistic, setOptimistic] = useState<{ base: string; checked: Record<string, boolean> }>({
     base,
     checked: {},
   });
+  if (optimistic.base !== base && Object.keys(optimistic.checked).length > 0) {
+    setOptimistic({ base, checked: {} });
+  }
   const overrides = optimistic.base === base ? optimistic.checked : {};
+  const set = (name: string, inside: boolean) => {
+    setOptimistic({ base, checked: { ...overrides, [collectionKey(name)]: inside } });
+    const settle = async () => {
+      const now = await db.library.get(id);
+      const after = (now ? collectionsOf(now) : []).map(collectionKey).join('\u0000');
+      if (after === base) setOptimistic({ base, checked: {} });
+    };
+    void setInCollection(id, name, inside)
+      .then(settle, () => setOptimistic({ base, checked: {} }))
+      .then(() => {
+        // Taken out of the collection shown, the card leaves the page with the focus in it.
+        if (!inside && shown !== null && sameCollection(shown, name)) focusShownCollection();
+      });
+  };
   const add = () => {
     const name = spellingFor(draft, names);
     if (name === '') return;
     setDraft('');
-    void setInCollection(id, name, true);
+    set(name, true);
   };
   return (
     <Popover
       label={t('Collections')}
+      name={t('Collections for {title}', { title: row.title })}
       icon={<FolderPlus />}
       align="start"
       title={t('Put “{title}” in a collection', { title: row.title })}
@@ -162,12 +212,10 @@ export function CardCollections({
             <label key={name} className="check">
               <input
                 type="checkbox"
-                checked={overrides[name] ?? mine.includes(name)}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setOptimistic({ base, checked: { ...overrides, [name]: checked } });
-                  void setInCollection(id, name, checked);
-                }}
+                checked={
+                  overrides[collectionKey(name)] ?? mine.some((n) => sameCollection(n, name))
+                }
+                onChange={(e) => set(name, e.target.checked)}
               />
               {name}
             </label>

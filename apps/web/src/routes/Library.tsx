@@ -14,7 +14,14 @@ import { href } from '../lib/router';
 import { matchesQuery } from '../catalogue/search';
 import { AddNotesButton } from '../library/AddNotesButton';
 import { CardCollections, CollectionFilter } from '../library/CollectionControls';
-import { collectionNames, collectionsOf } from '../library/collections';
+import {
+  collectionNames,
+  collectionsOf,
+  deleteCollection,
+  isIn,
+  renameCollection,
+  sameCollection,
+} from '../library/collections';
 import { PreviewButton } from '../library/PiecePreview';
 import { listenInPlayer } from '../player/listen';
 import { ImportReview } from '../library/ImportReview';
@@ -106,10 +113,28 @@ export function Library() {
   // The collection shown (P5-08), or the whole library; kept here, never in the address.
   const [shownCollection, setShownCollection] = useState<string | null>(null);
   const collections = collectionNames(items ?? []);
-  const shown = collections.some((c) => c.name === shownCollection) ? shownCollection : null;
+  const shown =
+    shownCollection === null
+      ? null
+      : (collections.find((c) => sameCollection(c.name, shownCollection))?.name ?? null);
+  // A collection being renamed is shown under its new name before the rows have it.
+  const renamingTo = useRef<string | null>(null);
+  // When the collection shown is gone (its last piece taken out or deleted), the page goes back
+  // to the whole library for good, rather than show it again if a collection of that name comes.
+  useEffect(() => {
+    if (items === undefined || shownCollection === null) return;
+    const renaming =
+      renamingTo.current !== null && sameCollection(renamingTo.current, shownCollection);
+    if (shown !== null) {
+      // The rows have the new name: the rename is done.
+      if (renaming) renamingTo.current = null;
+      return;
+    }
+    if (!renaming) setShownCollection(null);
+  }, [items, shown, shownCollection]);
   const visible = (items ?? []).filter(
     (i) =>
-      (shown === null || collectionsOf(i).includes(shown)) &&
+      (shown === null || isIn(i, shown)) &&
       matchesQuery(
         { title: `${i.title} ${i.fileName} ${i.sheet?.fileName ?? ''}`, tags: i.tags },
         query,
@@ -518,7 +543,26 @@ export function Library() {
           placeholder={t('Search by title, file name or tag')}
         />
       )}
-      <CollectionFilter names={collections} shown={shown} onShow={setShownCollection} />
+      <CollectionFilter
+        names={collections}
+        shown={shown}
+        onShow={setShownCollection}
+        onRename={async (from, to) => {
+          renamingTo.current = to;
+          setShownCollection(to);
+          try {
+            await renameCollection(from, to);
+          } catch (e) {
+            renamingTo.current = null;
+            setShownCollection(from);
+            throw e;
+          }
+        }}
+        onDelete={async (name) => {
+          await deleteCollection(name);
+          setShownCollection(null);
+        }}
+      />
       {items && items.length > 1 && query.trim() !== '' && visible.length === 0 && (
         <p className="muted" role="status">
           {t('No piece in your library matches “{query}”.', { query: query.trim() })}
@@ -541,6 +585,7 @@ export function Library() {
             key={item.id}
             item={item}
             collections={collections.map((c) => c.name)}
+            shownCollection={shown}
             error={cardError && cardError.id === item.id ? cardError.message : null}
             onChooseSheet={chooseSheet}
           />
@@ -553,12 +598,15 @@ export function Library() {
 function LibraryCard({
   item,
   collections,
+  shownCollection,
   error,
   onChooseSheet,
 }: {
   item: LibraryRow;
   /** Every collection in the library. */
   collections: string[];
+  /** The collection the page shows, or null. */
+  shownCollection: string | null;
   error: string | null;
   onChooseSheet: (id: number) => void;
 }) {
@@ -620,7 +668,7 @@ function LibraryCard({
           </>
         )}
         <PreviewButton row={item} id={id} onListen={() => void listenInPlayer(`library:${id}`)} />
-        <CardCollections row={item} id={id} names={collections} />
+        <CardCollections row={item} id={id} names={collections} shown={shownCollection} />
         <button
           className="danger quiet"
           onClick={() => {

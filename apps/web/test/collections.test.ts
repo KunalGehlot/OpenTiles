@@ -7,7 +7,10 @@ import {
   cleanCollections,
   collectionNames,
   deleteCollection,
+  isIn,
+  joinedTo,
   renameCollection,
+  sameCollection,
   setInCollection,
   spellingFor,
 } from '../src/library/collections';
@@ -87,7 +90,58 @@ describe('collection names', () => {
   });
 });
 
+describe('one collection, however it is spelt', () => {
+  it('folds letter case and Unicode form, not the device’s locale', () => {
+    expect(sameCollection('Recital', 'RECITAL')).toBe(true);
+    // é as one character and as e with a combining accent.
+    expect(sameCollection('Étude', 'E\u0301tude')).toBe(true);
+    expect(sameCollection('Istanbul', 'istanbul')).toBe(true);
+    expect(cleanCollections(['Étude', 'E\u0301tude'])).toEqual(['Étude']);
+    expect(isIn({ collections: ['This Week'] }, 'this week')).toBe(true);
+  });
+
+  it('lists a collection spelt two ways once, with both counted', () => {
+    expect(collectionNames([{ collections: ['Recital'] }, { collections: ['recital'] }])).toEqual([
+      { name: 'Recital', count: 2 },
+    ]);
+  });
+
+  it('spells names from elsewhere as the collections here', () => {
+    expect(joinedTo(['recital', 'New', 'NEW'], ['Recital'])).toEqual(['Recital', 'New']);
+  });
+});
+
 describe('collections on the device', () => {
+  it('keep a new spelling on a rename that changes only the letter case', async () => {
+    const a = await addLibraryItem(item('A', ['Recital', 'Exam']));
+    const b = await addLibraryItem(item('B', ['recital']));
+    await renameCollection('Recital', 'RECITAL');
+    expect(await namesOf(a)).toEqual(['RECITAL', 'Exam']);
+    expect(await namesOf(b)).toEqual(['RECITAL']);
+  });
+
+  it('take every spelling out, and keep nothing when the last one goes', async () => {
+    const a = await addLibraryItem(item('A', ['Recital']));
+    const b = await addLibraryItem(item('B', ['recital', 'Exam']));
+    await deleteCollection('RECITAL');
+    expect((await getLibraryItem(a))?.collections).toBeUndefined();
+    expect(await namesOf(b)).toEqual(['Exam']);
+    await setInCollection(b, 'exam', false);
+    expect((await getLibraryItem(b))?.collections).toBeUndefined();
+  });
+
+  it('stop at 50 a piece', async () => {
+    const id = await addLibraryItem(
+      item(
+        'Full',
+        Array.from({ length: 50 }, (_, i) => `c${i}`),
+      ),
+    );
+    await setInCollection(id, 'One more', true);
+    expect(await namesOf(id)).toHaveLength(50);
+    expect(await namesOf(id)).not.toContain('One more');
+  });
+
   it('take a piece in and out', async () => {
     const id = await addLibraryItem(item('Gavotte'));
     await setInCollection(id, 'This week', true);

@@ -1,12 +1,13 @@
 // What a library piece's preview says about it before it is opened (P5-08, ADR 0030), from the
 // song its row already holds: no engraver, no PDF and no audio is loaded for it.
 import type { Song } from '@opentiles/song-model';
-import { noteLabel, pitchClassName, spellingFor } from '../lib/notes';
+import { noteLabel, noteLabelStyle, pitchClassName, spelledName, spellingFor } from '../lib/notes';
+import type { SpellingSetting } from '../lib/notes';
 import { songSeconds } from '../player/collection';
-import { t } from '../i18n';
+import { language, t } from '../i18n';
 
 export interface PreviewFacts {
-  /** "G major", "E minor"; absent when the file names no key. */
+  /** "G major", "E minor", or "G major or E minor" when the file names no mode; absent with no key. */
   key?: string;
   /** "3/4"; absent when the file names no time signature. */
   time?: string;
@@ -26,8 +27,23 @@ export function keyName(fifths: number, mode: 'major' | 'minor' = 'major'): stri
   // The tonic's pitch class: a fifth (7 semitones) per sharp from C, the minor a third below.
   const major = (((fifths * 7) % 12) + 12) % 12;
   const tonic = mode === 'minor' ? (major + 9) % 12 : major;
-  const note = pitchClassName(tonic, spellingFor('key', fifths));
+  // Seven flats is C♭ major, which no pitch name for its key's class spells (it reads as B).
+  let note =
+    fifths <= -7 && mode === 'major'
+      ? spelledName(0, -1, noteLabelStyle())
+      : pitchClassName(tonic, spellingFor('key', fifths));
+  // German writes a minor key's tonic small: e-Moll, fis-Moll.
+  if (mode === 'minor' && language() === 'de') note = note.toLowerCase();
   return mode === 'minor' ? t('{note} minor', { note }) : t('{note} major', { note });
+}
+
+/** The key as the file gives it: with no mode, the major and its relative minor both. */
+export function keyOf(fifths: number, mode: 'major' | 'minor' | undefined): string {
+  if (mode) return keyName(fifths, mode);
+  return t('{major} or {minor}', {
+    major: keyName(fifths, 'major'),
+    minor: keyName(fifths, 'minor'),
+  });
 }
 
 /** Minutes and seconds, "1:05". */
@@ -36,7 +52,11 @@ export function minutesAndSeconds(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
-export function previewFacts(song: Song): PreviewFacts {
+/**
+ * The facts of a song, its range spelt as the learner set it (`spelling`, as in practice: in the
+ * key, or always sharps or flats).
+ */
+export function previewFacts(song: Song, spelling: SpellingSetting = 'key'): PreviewFacts {
   const key = song.keySignatures[0];
   const time = song.timeSignatures[0];
   const bpm = song.tempos[0]?.bpm;
@@ -48,9 +68,9 @@ export function previewFacts(song: Song): PreviewFacts {
     high = Math.max(high, n.pitch);
     hands.add(n.hand);
   }
-  const spelling = spellingFor('key', key?.fifths ?? 0);
+  const spelt = spellingFor(spelling, key?.fifths ?? 0);
   return {
-    ...(key ? { key: keyName(key.fifths, key.mode) } : {}),
+    ...(key ? { key: keyOf(key.fifths, key.mode) } : {}),
     ...(time ? { time: `${time.numerator}/${time.denominator}` } : {}),
     ...(bpm !== undefined && Number.isFinite(bpm) ? { bpm: Math.round(bpm) } : {}),
     bars: song.measures.length,
@@ -65,7 +85,7 @@ export function previewFacts(song: Song): PreviewFacts {
             : 'right',
     notes: song.notes.length,
     ...(song.notes.length > 0
-      ? { range: `${noteLabel(low, spelling)} – ${noteLabel(high, spelling)}` }
+      ? { range: `${noteLabel(low, spelt)} – ${noteLabel(high, spelt)}` }
       : {}),
   };
 }

@@ -1270,4 +1270,6 @@ export const fr: Readonly<Record<string, string>> = {
   'For example: This week': 'Par exemple : Cette semaine',
   Add: 'Ajouter',
   'In {names}': 'Dans {names}',
+  '{major} or {minor}': '{major} ou {minor}',
+  'Collections for {title}': 'Collections pour {title}',
 };

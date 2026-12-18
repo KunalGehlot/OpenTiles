@@ -30,19 +30,26 @@ learner's note names, a picture of its notes (the overview strip's marks, drawn 
 music, tags and collections, the learner's best result and when they last practised it, and
 Practise and Listen. It is built from the song the library row already holds and the progress
 record, so it parses nothing and loads no engraver, PDF reader or sound. Escape or Close returns
-the focus to the Preview button. Only library pieces have it; catalogue pieces have their own
+the focus to the Preview button. A file that names no mode gets both keys its signature could be
+("C major or A minor"); a sheet-only piece, whose song is a placeholder, shows no key, time,
+tempo or length. Only library pieces have it; catalogue pieces have their own
 cards with levels and composers.
 
 **Collections are names kept on each piece, like its tags.** `LibraryItem.collections` is a list
-of names (absent when there are none), cleaned wherever it comes from: text only, trimmed, spaces
-made single, at most 60 characters, each once per piece with letter case aside, at most 50 a piece.
+of names (absent when there are none), cleaned wherever it comes from: text only, one Unicode form
+(NFC), trimmed, spaces made single, at most 60 characters, each once per piece, at most 50 a piece.
+Names that differ only in letter case or Unicode form are one collection everywhere, compared
+without the device's locale so every device agrees: on a piece, in the list, and when one is
+shown, renamed or deleted; names from a backup or a synced piece take the spelling of the
+collection already on the device.
 `apps/web/src/library/collections.ts` holds the rules and the three changes (put in or take out,
 rename across every piece, delete from every piece); the Library page derives the list of
 collections from its rows.
 
 - **In the backup** they ride in each piece's encrypted record, so no new entry kind is needed and
   older versions restore the pieces and ignore the field; the record keeps its id mapping as it
-  is. Restoring onto a piece already on the device joins the backup's collections to its own.
+  is. Restoring onto a piece already on the device joins the backup's collections to its own, so
+  a collection taken off a piece since that backup comes back on it.
 - New notes for a piece (P5-13) keep its collections; deleting a piece removes it from them.
 - Sync (not live yet, P3-03) carries them with the piece and counts a change of them as a change
   of the piece.
@@ -51,9 +58,12 @@ collections from its rows.
 **The Library page.** Once a collection exists, a row above the pieces shows **All pieces** or one
 collection, with how many pieces each has; the one shown can be renamed (a name already used joins
 the two) or deleted (its pieces stay). The choice is the page's own state, not part of the address,
-so no link names a collection. Each card has a **Collections** panel with a box per collection and
-a field for a new one; a name that differs from an existing one only in letter case joins it. A box
-shows its new state at once while the database catches up.
+so no link names a collection; when the collection shown is gone (its last piece taken out or
+deleted) the page goes back to the whole library. Each card has a **Collections** panel (named
+for its piece) with a box per collection and a field for a new one; a name that differs from an
+existing one only in letter case joins it. A box shows its new state at once while the database
+catches up, and the database's state again if the write changed nothing. The focus stays in the
+row after a rename or a delete, and moves to it when a card leaves the shown collection.
 
 **Nothing leaves the device.** There is no export, share, copy or link of a collection, and its
 names, like titles, appear only on this device and inside the encrypted backup (the backup test

@@ -394,7 +394,8 @@ is done, if nothing has been played yet on that visit (a new score restarts the 
   and the sync records are unchanged, and the sync signature is computed from the row, so nothing
   is uploaded again after the upgrade.
 - **Collections** (P5-08, ADR 0030, `library/collections.ts`). The learner's collections are a
-  list of names on each library row (`collections`, unindexed, absent when empty), like its tags:
+  list of names on each library row (`collections`, unindexed, absent when empty; names differing
+  only in letter case or Unicode form are one collection), like its tags:
   they ride in the piece's encrypted backup record and its sync record, are joined on restore to a
   piece already on the device, and go with a deleted piece. The Library page derives the list of
   collections from its rows and keeps the one shown in its own state, not in the route. The card's
