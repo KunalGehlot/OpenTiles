@@ -2,7 +2,7 @@
 // page's text, where they go, and the bar map that follows them.
 import { describe, expect, it } from 'vitest';
 import type { Measure, SongNote } from '@opentiles/song-model';
-import { buildSheetMap, detectLayout, detectPage, phrases, readMark } from '../src';
+import { buildSheetMap, detectLayout, detectPage, phrases, readMark, restNumber } from '../src';
 import type { SheetText } from '../src';
 import { scorePdf } from './fixtures';
 import type { FixtureBar } from './fixtures';
@@ -29,6 +29,14 @@ describe('readMark', () => {
       kind: 'jump',
       jump: { to: 'segno', until: 'coda' },
     });
+  });
+
+  it('reads the jump words however they are spaced, and not inside a title', () => {
+    expect(readMark('D.C.al Fine')).toEqual({ kind: 'jump', jump: { to: 'start', until: 'fine' } });
+    expect(readMark('DC al Fine')).toEqual({ kind: 'jump', jump: { to: 'start', until: 'fine' } });
+    expect(readMark('DS al Coda')).toEqual({ kind: 'jump', jump: { to: 'segno', until: 'coda' } });
+    expect(readMark('Da Capo Aria')).toBeNull();
+    expect(readMark('Dal Segno Waltz')).toBeNull();
   });
 
   it('reads Fine, To Coda, the coda title and the signs', () => {
@@ -158,6 +166,18 @@ describe('from a PDF', () => {
     expect(layout.bars.map((b) => b.rest)).toEqual([undefined, 4, undefined, undefined]);
     const map = buildSheetMap(layout, songOf([3, 0, 0, 0, 0, 5, 2]));
     expect(map.barOfMeasure).toEqual([0, 1, 1, 1, 1, 2, 3]);
+  });
+
+  it('takes the number over the middle of the rest, not a bar number at its start', () => {
+    const system = { top: 100, bottom: 180, space: 5, staffTops: [100, 150] };
+    const bar = { box: { x: 100, y: 100, width: 120, height: 80 } };
+    const texts = [
+      // A bar number at the start of the system, above the staff.
+      { x: 102, y: 92, width: 6, size: 8, text: '17' },
+      // The rest's own number, centred.
+      { x: 156, y: 98, width: 8, size: 15, text: '\uE086' },
+    ];
+    expect(restNumber(texts, system, bar)).toBe(6);
   });
 
   it('finds a multi-bar rest whose number is outlined', async () => {

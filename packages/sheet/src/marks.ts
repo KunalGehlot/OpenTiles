@@ -33,8 +33,10 @@ function plain(text: string): string {
 export function readMark(text: string): TextMark | null {
   const t = plain(text);
   if (t === '') return null;
-  const dc = /^(d\. ?c\.|da capo)(\s|$)/.test(t);
-  const ds = /^(d\. ?s\.|dal segno)(\s|$)/.test(t);
+  // The jump word, then nothing or "al …" ("D.C.al Fine" and "DC al Fine" too); not a title such
+  // as "Da Capo Aria".
+  const dc = /^(?:d\. ?c\.|dc(?= al\b)|da capo)(?: ?al\b.*| *)$/.test(t);
+  const ds = /^(?:d\. ?s\.|ds(?= al\b)|dal segno)(?: ?al\b.*| *)$/.test(t);
   if (dc || ds) {
     const fine = /\bal fine\b/.test(t);
     const coda = /\bal coda\b/.test(t) || (/\bal\b/.test(t) && CODA.test(t));
@@ -150,22 +152,28 @@ function nearestSystem(systems: readonly MarkSystem[], t: SheetText): number {
   return best;
 }
 
-/** The number written over a bar, above one of its staves, if any. */
+/**
+ * The number written over the middle of a bar, above one of its staves, if any: the one nearest
+ * the bar's middle, so a bar number at the start of a system is not taken for it.
+ */
 export function restNumber(
   texts: readonly SheetText[],
   system: MarkSystem,
   bar: Pick<SheetBar, 'box'>,
 ): number | undefined {
   const s = system.space;
+  const middle = bar.box.x + bar.box.width / 2;
+  let best: { value: number; off: number } | undefined;
   for (const phrase of phrases(texts)) {
     const mark = readMark(phrase.text);
     if (mark?.kind !== 'number' || mark.value < 2) continue;
-    const cx = phrase.x + phrase.width / 2;
-    if (cx < bar.box.x || cx > bar.box.x + bar.box.width) continue;
+    const off = Math.abs(phrase.x + phrase.width / 2 - middle);
+    if (off > 0.3 * bar.box.width) continue;
     // Its baseline sits at or a little above a staff's top line.
-    if (system.staffTops.some((top) => phrase.y >= top - 4 * s && phrase.y <= top + 0.5 * s)) {
-      return mark.value;
-    }
+    const above = system.staffTops.some(
+      (top) => phrase.y >= top - 4 * s && phrase.y <= top + 0.5 * s,
+    );
+    if (above && (!best || off < best.off)) best = { value: mark.value, off };
   }
-  return undefined;
+  return best?.value;
 }

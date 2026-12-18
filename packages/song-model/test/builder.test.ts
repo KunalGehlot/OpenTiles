@@ -153,6 +153,19 @@ describe('playbackOrder', () => {
       expect(playbackOrder(marks)).toEqual([0, 1, 2, 1, 2, 0, 1, 2]);
     });
 
+    it('plays a repeat inside the coda, which is new music, not the second time through', () => {
+      // 0 | S 1 | 2 To Coda | 3 D.S. al Coda || Coda |: 4 | 5 :|
+      const marks = [
+        bar(),
+        bar({ segno: true }),
+        bar({ toCoda: true }),
+        bar({ jump: { to: 'segno', until: 'coda' } }),
+        bar({ coda: true, forwardRepeat: true }),
+        bar({ backwardRepeat: true }),
+      ];
+      expect(playbackOrder(marks)).toEqual([0, 1, 2, 3, 1, 2, 4, 5, 4, 5]);
+    });
+
     it('does not jump to a segno that is not there', () => {
       const marks = [bar(), bar({ jump: { to: 'segno', until: 'fine' } }), bar()];
       expect(playbackOrder(marks)).toEqual([0, 1, 2]);

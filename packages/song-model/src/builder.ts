@@ -237,7 +237,8 @@ export function playbackOrder(
     if (after && after.until === 'coda' && m.toCoda) {
       const coda = indexOfMark(measures, 'coda', i);
       if (coda >= 0) {
-        after = { until: undefined, plain: after.plain };
+        // The coda is new music, not the second time through: its repeats are played.
+        after = { until: undefined, plain: false };
         i = coda;
         continue;
       }
