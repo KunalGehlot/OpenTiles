@@ -28,6 +28,11 @@ export type DrillPage = 'sight-reading' | 'chords' | 'scales';
 /** The legal pages are in English and German (P2-17). */
 export type LegalLang = 'en' | 'de';
 
+/** The legal pages' language for an app language: German, or English for the others. */
+export function legalLang(lang: string): LegalLang {
+  return lang === 'de' ? 'de' : 'en';
+}
+
 export function parseHash(hash: string): Route {
   // Sign-in links may carry the token as a bare fragment: `…#token=abc`.
   const bare = /^#token=([\w-]+)$/.exec(hash);

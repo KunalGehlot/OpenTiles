@@ -318,7 +318,9 @@ engines.
 - [x] **P2-14** Translations: English and German. Done 2026-10-09 (ADR 0014): every screen, canvas
       label and import message in German (about 430 strings), a first visit follows the browser's
       language, German note names on the falling notes; a unit test fails on any untranslated string.
-      Left: a native speaker's read-through.
+      Left: a native speaker's read-through. French added 2026-12-04: `i18n/fr.ts`, a French About
+      page, Fixed-Do note names when the note-name setting follows the language; the legal pages
+      stay English and German, and French links go to the English ones.
 - [x] **P2-15** Accessibility: large print, high contrast, left-handed layout, keyboard shortcuts,
       Bluetooth foot-pedal page turn. Done: settings for large print, high contrast, left-handed controls, reduced motion, shortcuts list, pedal key; the pedal's chosen keys turn every page view (engraved pages, the learner's sheet, the sheet reader) along with the usual ones (`settings/pedal.ts`, 2026-10-17). The left-handed layout mirrors the practice bars (CSS on `data-left-handed`); since P5-19 their panels stay inside the window, where at ⅓ iPad width Options ran off the left edge.
 - [x] **P2-16** Licence scanner for third-party dependencies in CI.

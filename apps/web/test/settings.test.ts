@@ -35,7 +35,7 @@ describe('settings model', () => {
 
   it('drops unknown and malformed values', () => {
     const s = normaliseSettings({
-      language: 'fr',
+      language: 'xx',
       largePrint: 'yes',
       highContrast: 'on',
       pedal: { enabled: true, nextKey: '', previousKey: 'PageUp' },

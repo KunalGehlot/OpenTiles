@@ -15,7 +15,7 @@ Not sure where to start, or want to talk first? Ask in
 - **Catalogue** — review a public-domain piece (about 10 minutes: listen, check the hand split and
   title, confirm the provenance), or contribute a simplified CC0 arrangement of a public-domain
   tune.
-- **Translations** — English and German first (P2-14).
+- **Translations** — English, German and French (P2-14).
 
 ## Setup
 

@@ -6,7 +6,7 @@ import { Player } from './routes/Player';
 import { Practice } from './routes/Practice';
 import { Impressum, Privacy } from './legal/LegalPages';
 import { lazy, Suspense } from 'react';
-import { href, useRoute } from './lib/router';
+import { href, legalLang, useRoute } from './lib/router';
 import type { Route } from './lib/router';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { language, t } from './i18n';
@@ -86,8 +86,8 @@ export function App() {
       {!practising && (
         <footer className="footer">
           <nav aria-label={t('Legal')}>
-            <a href={href({ name: 'privacy', lang: language() })}>{t('Privacy')}</a>
-            <a href={href({ name: 'impressum', lang: language() })}>Impressum</a>
+            <a href={href({ name: 'privacy', lang: legalLang(language()) })}>{t('Privacy')}</a>
+            <a href={href({ name: 'impressum', lang: legalLang(language()) })}>Impressum</a>
             <a href={href({ name: 'sheet-music' })}>{t('Find sheet music')}</a>
             <a href={href({ name: 'settings' })}>{t('Settings')}</a>
             <a href={href({ name: 'about' })}>{t('About')}</a>

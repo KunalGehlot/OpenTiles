@@ -49,10 +49,14 @@
   border-radius: 0.4rem;
 }
 
+/* The menu stays beside the logo and wraps within its own box when the labels are long (French);
+   it drops below the logo only when less than its basis is left beside it, as on a phone. */
 .topbar nav {
   display: flex;
+  flex: 1 1 22rem;
   flex-wrap: wrap;
   gap: var(--space-1);
+  min-width: 0;
 }
 
 .topbar nav a {
