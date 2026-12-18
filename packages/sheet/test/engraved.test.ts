@@ -3,6 +3,7 @@
 // the staves, clefs, octave signs and spellings the score was written with. The score is made up
 // in notation-score.ts (CC0).
 import { describe, expect, it } from 'vitest';
+import { songToMusicXml } from '@opentiles/song-model';
 import {
   alignSong,
   detectPage,
@@ -18,8 +19,8 @@ import { BARS, musicXml, songOf } from './notation-score';
 import type { Expected } from './notation-score';
 import { drawingsOf } from './pdf';
 
-async function read(font: MusicFont) {
-  const drawings = await drawingsOf(svgPdf(await engrave(musicXml(), font)));
+async function read(font: MusicFont, xml = musicXml()) {
+  const drawings = await drawingsOf(svgPdf(await engrave(xml, font)));
   let open = false;
   const pages: PageResult[] = drawings.map((d, i) => {
     const r = detectPage(d, i, open);
@@ -104,5 +105,29 @@ describe('hints for engraving the song as the sheet writes it (P5-18)', () => {
       'G/F',
       'G/F',
     ]);
+  });
+});
+
+describe('a score written from the hints (P5-18)', () => {
+  // Read the engraved sheet, write the song from what it says, engrave that and read it again:
+  // the second print must have the first one's clefs, octave sign and clef change inside a bar.
+  it('prints the octave sign and the clef change inside a bar where the sheet has them', async () => {
+    const first = await read('Leipzig');
+    const hints = scoreHints(first.reading, first.song, first.barOfMeasure);
+    if (!hints) throw new Error('no hints');
+    expect(hints.octaves).toEqual({ 5: { 1: 1 }, 6: { 1: 1 } });
+    expect(hints.changes).toEqual({ 3: [{ staff: 2, beat: 2, clef: 'F', octave: 0 }] });
+    const written = songToMusicXml(first.song, hints).xml;
+    const again = await read('Leipzig', written);
+    expect(again.barOfMeasure).toEqual(BARS.map((_, i) => i));
+    // An 8va (sounding an octave up) must not come back as an 8vb.
+    const sign = (o: number | undefined) => (o === 1 ? '8va' : o === -1 ? '8vb' : o ? `${o}` : '');
+    const clefs = again.reading.frames.map((f) =>
+      f.start.map((s) => `${s.frame?.clef}${sign(s.frame?.ottava)}`).join('/'),
+    );
+    expect(clefs).toEqual(['G/F', 'G/F', 'G/G', 'G/G', 'G/F', 'G8va/F', 'G8va/F', 'G/F']);
+    expect(
+      again.reading.frames.map((f) => f.changes.map((c) => `${c.staff}${c.frame.clef}`)),
+    ).toEqual([[], [], [], ['1F'], [], [], [], []]);
   });
 });

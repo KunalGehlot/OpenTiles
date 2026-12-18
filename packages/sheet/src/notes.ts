@@ -595,9 +595,12 @@ export interface NotationReading {
   notes: (NoteReading | undefined)[];
   /**
    * For each layout bar, each staff's frame at the start of the bar and where it changes inside
-   * the bar.
+   * the bar: at which head, and the song note (index into `song.notes`) that head starts, if any.
    */
-  frames: { start: BarFrame[]; changes: { staff: number; x: number; frame: Frame }[] }[];
+  frames: {
+    start: BarFrame[];
+    changes: { staff: number; x: number; frame: Frame; note?: number }[];
+  }[];
   /** Heads per layout bar, left to right. */
   heads: PrintedHead[][];
   /** For each head, whether a note (or a tie of one) was matched to it. */
@@ -660,7 +663,7 @@ export function readNotation(
       const top = running[s];
       return { frame: top === undefined ? null : frameOf(top), seen: false };
     });
-    const changes: { staff: number; x: number; frame: Frame }[] = [];
+    const changes: { staff: number; x: number; frame: Frame; note?: number }[] = [];
     for (const h of bar) {
       const p = read.get(h);
       if (!p) continue;
@@ -672,7 +675,8 @@ export function readNotation(
         here.frame = frameOf(p.top);
       } else if (running[staff] !== p.top) {
         const frame = frameOf(p.top);
-        if (frame) changes.push({ staff, x: h.x, frame });
+        if (frame)
+          changes.push({ staff, x: h.x, frame, ...(p.slot.onset ? { note: p.slot.note } : {}) });
       }
       running[staff] = p.top;
     }

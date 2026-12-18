@@ -18,6 +18,13 @@ export interface ScoreHints {
   notes: Record<string, { staff?: 1 | 2; step?: string; alter?: number }>;
   /** By bar (index into `song.measures`): the clef each staff starts the bar with. */
   clefs: Record<number, { 1?: 'G' | 'F'; 2?: 'G' | 'F' }>;
+  /**
+   * By bar: the octave sign each staff starts the bar under, as octaves the notes sound above
+   * where they are written (1 for 8va, 2 for 15ma, -1 for 8vb, -2 for 15mb); none when absent.
+   */
+  octaves?: Record<number, { 1?: number; 2?: number }>;
+  /** By bar: where a staff's clef or octave sign changes inside it, in beats from its start. */
+  changes?: Record<number, { staff: 1 | 2; beat: number; clef?: 'G' | 'F'; octave?: number }[]>;
 }
 
 export interface WrittenScore {
@@ -594,6 +601,26 @@ const clefXml = (staff: number, clef: Clef) =>
     ? `<clef number="${staff}"><sign>G</sign><line>2</line></clef>`
     : `<clef number="${staff}"><sign>F</sign><line>4</line></clef>`;
 
+// --- Octave signs (P5-18) ---------------------------------------------------------------------
+
+/** An octave sign from hints, which may come from a backup or another device: ±1, ±2 or none. */
+const octaveOf = (v: unknown): number => (v === 1 || v === 2 || v === -1 || v === -2 ? v : 0);
+
+/**
+ * An octave sign starting or ending on a staff. MusicXML keeps the pitches as they sound and says
+ * which way the print is shifted: under an 8va (`octave` 1) the heads are drawn an octave lower,
+ * `type="down"`; under an 8vb, `up`. 15ma and 15mb are two octaves.
+ */
+function octaveShiftXml(staff: number, octave: number, stop = false): string {
+  const size = Math.abs(octave) === 2 ? 15 : 8;
+  const type = stop ? 'stop' : octave > 0 ? 'down' : 'up';
+  const placement = stop ? '' : ` placement="${octave > 0 ? 'above' : 'below'}"`;
+  return (
+    `<direction${placement}><direction-type><octave-shift type="${type}" size="${size}" number="${staff}"/>` +
+    `</direction-type><staff>${staff}</staff></direction>`
+  );
+}
+
 // --- Writer -----------------------------------------------------------------------------------
 
 const escapeXml = (text: string) =>
@@ -744,6 +771,23 @@ export function songToMusicXml(song: Song, hints?: ScoreHints): WrittenScore {
   let lastTime = '';
   let lastKey = '';
   const lastClef: (Clef | undefined)[] = [undefined, undefined];
+  // The octave sign each staff is under so far, and where the sheet's reading changes a clef or
+  // an octave sign inside a bar (validated: hints may come from anywhere).
+  const octaveNow = [0, 0];
+  const startOctave = (b: number, staff: 1 | 2) => octaveOf(hints?.octaves?.[b]?.[staff]);
+  const changesIn = (b: number, staff: 1 | 2, length: number) => {
+    const list = hints?.changes?.[b];
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((c) => c?.staff === staff && Number.isFinite(c.beat))
+      .map((c) => ({
+        div: toDivs(c.beat),
+        clef: c.clef === 'G' || c.clef === 'F' ? c.clef : undefined,
+        octave: c.octave === undefined ? undefined : octaveOf(c.octave),
+      }))
+      .filter((c) => c.div > 0 && c.div < length)
+      .sort((x, y) => x.div - y.div);
+  };
   let tempoIndex = 0;
   const pedalMarks = sustainMarks(song.pedals ?? []).map((m) => ({
     div: toDivs(m.beat),
@@ -828,10 +872,32 @@ export function songToMusicXml(song: Song, hints?: ScoreHints): WrittenScore {
       const pieces = voices.map((chords, v) => piecesOf(chords, length, metre, v === main));
       markAccidentals(pieces, spelled, key.fifths);
       const stems = voices.length > 1;
+      const inside = changesIn(b, staff, length);
+      const shiftTo = (octave: number) => {
+        const now = octaveNow[staff - 1] ?? 0;
+        if (octave === now) return;
+        if (now !== 0) written.push(octaveShiftXml(staff, now, true));
+        if (octave !== 0) written.push(octaveShiftXml(staff, octave));
+        octaveNow[staff - 1] = octave;
+      };
       pieces.forEach((list, v) => {
         if (written.length) written.push(`<backup><duration>${length}</duration></backup>`);
         const voice = v + 1 + (staff - 1) * MAX_VOICES;
+        // The staff's octave sign and clef changes go with its main voice, which fills the bar.
+        if (v === main) shiftTo(startOctave(b, staff));
+        const changeTo = (c: (typeof inside)[number]) => {
+          if (c.clef && c.clef !== lastClef[staff - 1]) {
+            written.push(`<attributes>${clefXml(staff, c.clef)}</attributes>`);
+            lastClef[staff - 1] = c.clef;
+          }
+          if (c.octave !== undefined) shiftTo(c.octave);
+        };
         for (const p of list) {
+          if (v === main) {
+            while (inside.length && (inside[0] as { div: number }).div <= p.start) {
+              changeTo(inside.shift() as (typeof inside)[number]);
+            }
+          }
           if (p.space) {
             written.push(
               `<forward><duration>${p.divs}</duration><voice>${voice}</voice><staff>${staff}</staff></forward>`,
@@ -856,6 +922,16 @@ export function songToMusicXml(song: Song, hints?: ScoreHints): WrittenScore {
           written.push(
             pieceXml(p, ids, voice, staff, stems ? (v === 0 ? 'up' : 'down') : undefined, spelled),
           );
+        }
+        if (v === main) {
+          for (const c of inside.splice(0)) changeTo(c);
+          // A sign that does not go on into the next bar ends with this one.
+          const next = b + 1 < measures.length ? startOctave(b + 1, staff) : 0;
+          const now = octaveNow[staff - 1] ?? 0;
+          if (now !== 0 && next !== now) {
+            written.push(octaveShiftXml(staff, now, true));
+            octaveNow[staff - 1] = 0;
+          }
         }
       });
     }
