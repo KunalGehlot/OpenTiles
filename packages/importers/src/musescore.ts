@@ -6,12 +6,15 @@
 // `durationType` and dots, notes from their MIDI `pitch`, fingering, tuplets (inline
 // `Tuplet`…`endTuplet` and 2.x id references), time and key signatures, tempo marks, ties
 // (`Spanner type="Tie"` and 2.x `Tie`/`endSpanner`), repeats (`startRepeat`/`endRepeat`) and
-// voltas. A two-staff part (piano) gives the hands by staff. Everything runs on the device.
+// voltas, and dynamics: `Dynamic` marks (MuseScore's own playback `velocity` for a plain level),
+// hairpins (`Spanner type="HairPin"`, and 2.x `HairPin`/`endSpanner`) and "cresc."/"dim." staff
+// text, which set each note's velocity (P5-13, ADR 0025). A two-staff part (piano) gives the hands by staff. Everything runs on the device.
 import {
   ImportError,
   assembleSong,
   baseName,
   decodeXml,
+  dynamicFromName,
   isZip,
   parseEndingNumbers,
   parseXmlDocument,
@@ -22,8 +25,16 @@ import {
   xmlPath,
   xmlText,
   unzipLimited,
+  wedgeFromWords,
 } from '@opentiles/song-model';
-import type { DomParserLike, RawMeasure, RawNote, RawPart, Song } from '@opentiles/song-model';
+import type {
+  DomParserLike,
+  RawDynamic,
+  RawMeasure,
+  RawNote,
+  RawPart,
+  Song,
+} from '@opentiles/song-model';
 
 export interface MuseScoreOptions {
   domParser?: DomParserLike;
@@ -71,6 +82,11 @@ function fractionBeats(text: string | null | undefined): number | undefined {
   if (!m) return undefined;
   const den = Number(m[2]);
   return den > 0 ? (Number(m[1]) / den) * 4 : undefined;
+}
+
+/** What a hairpin's `<subtype>` starts: 0 and 2 grow ("<" and "cresc."), 1 and 3 fade. */
+function hairpinWedge(subtype: number | undefined): 'crescendo' | 'diminuendo' {
+  return subtype === 1 || subtype === 3 ? 'diminuendo' : 'crescendo';
 }
 
 /** Returns the main .mscx text inside an .mscz file. */
@@ -238,6 +254,8 @@ export function parseMscx(xml: string, options: MuseScoreOptions = {}): Song {
     let measureStartTick = 0;
     const idTuplets = new Map<string, number>();
     const openVoltas = new Map<string, number>();
+    /** MuseScore 2 hairpins waiting for their `endSpanner`, by id. */
+    const openHairpins = new Set<string>();
 
     xmlChildren(staffEl, 'Measure').forEach((mEl, mIdx) => {
       let raw = measures[mIdx];
@@ -262,6 +280,11 @@ export function parseMscx(xml: string, options: MuseScoreOptions = {}): Song {
       // MuseScore 2 has no <voice> elements: the measure holds the music directly.
       const containers = voiceEls.length > 0 ? voiceEls : [mEl];
       let maxPos = 0;
+      /** A mark at the voice's current place, for this staff (1-based in the part, as notes). */
+      const markDynamic = (
+        posBeats: number,
+        mark: Omit<RawDynamic, 'posBeats' | 'part' | 'staff'>,
+      ) => (raw.dynamics ??= []).push({ posBeats, part, staff: staffInPart, ...mark });
 
       containers.forEach((container, v) => {
         let pos = 0;
@@ -334,7 +357,46 @@ export function parseMscx(xml: string, options: MuseScoreOptions = {}): Song {
             case 'endTuplet':
               tupletStack.pop();
               break;
+            case 'Dynamic': {
+              const mark = dynamicFromName(xmlText(xmlChild(el, 'subtype')) ?? '');
+              if (!mark) break;
+              // MuseScore's own velocity says how loud a plain mark plays; accents stay relative.
+              const velocity = xmlNumber(xmlChild(el, 'velocity'));
+              const plain = mark.level !== undefined && !mark.sforzando && mark.onset === undefined;
+              if (plain && velocity !== undefined && velocity >= 1 && velocity <= 127) {
+                markDynamic(pos, { level: Math.round(velocity) });
+              } else {
+                markDynamic(pos, mark);
+              }
+              break;
+            }
+            case 'StaffText':
+            case 'Expression': {
+              // "cresc." and "dim." as words are a hairpin without the hairpin.
+              const wedge = wedgeFromWords(xmlText(xmlChild(el, 'text')) ?? '');
+              if (wedge) markDynamic(pos, { wedge });
+              break;
+            }
+            case 'HairPin': {
+              // MuseScore 2: starts here, closed later by an endSpanner with the same id.
+              markDynamic(pos, { wedge: hairpinWedge(xmlNumber(xmlChild(el, 'subtype'))) });
+              openHairpins.add(el.getAttribute('id') ?? '');
+              break;
+            }
             case 'Spanner': {
+              if (el.getAttribute('type') === 'HairPin') {
+                // The start says which way (its `next` is only how far, which the closing
+                // spanner, written where the hairpin ends, repeats).
+                const hairpin = xmlChild(el, 'HairPin');
+                if (hairpin) {
+                  markDynamic(pos, {
+                    wedge: hairpinWedge(xmlNumber(xmlChild(hairpin, 'subtype'))),
+                  });
+                } else if (xmlChild(el, 'prev')) {
+                  markDynamic(pos, { wedge: 'stop' });
+                }
+                break;
+              }
               if (el.getAttribute('type') !== 'Volta') break;
               const volta = xmlChild(el, 'Volta');
               const numbers = parseEndingNumbers(xmlText(xmlChild(volta, 'endings')));
@@ -360,6 +422,7 @@ export function parseMscx(xml: string, options: MuseScoreOptions = {}): Song {
             }
             case 'endSpanner': {
               const spannerId = el.getAttribute('id') ?? '';
+              if (openHairpins.delete(spannerId)) markDynamic(pos, { wedge: 'stop' });
               const start = openVoltas.get(spannerId);
               if (start !== undefined) {
                 voltas.push({

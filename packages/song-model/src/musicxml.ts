@@ -2,7 +2,7 @@
 // can pass any DOMParser-compatible implementation.
 import { assembleSong, parseEndingNumbers, rawMeasure } from './builder';
 import type { RawMeasure, RawPart } from './builder';
-import { dynamicFromName } from './dynamics';
+import { dynamicFromName, wedgeFromWords } from './dynamics';
 import type { RawDynamic } from './dynamics';
 import { ImportError } from './errors';
 import { stepToMidi } from './pitch';
@@ -100,10 +100,6 @@ function parsePedals(el: Element): { pedal: PedalKind; value: number }[] {
   return out;
 }
 
-/** "cresc.", "crescendo", "dim.", "decresc." written as words: a hairpin without the hairpin. */
-const CRESC_WORDS = /^\s*(cresc|crescendo)\b/i;
-const DIM_WORDS = /^\s*(dim|dimin|diminuendo|decresc|decrescendo)\b/i;
-
 /** A `<sound dynamics>` value: a percentage of forte, which MIDI plays at velocity 90. */
 function soundDynamics(sound: Element | undefined): number | undefined {
   const percent = Number(sound?.getAttribute('dynamics') ?? NaN);
@@ -131,8 +127,8 @@ function parseDynamics(direction: Element): Omit<RawDynamic, 'posBeats' | 'part'
     }
     for (const words of elements(dt, 'words')) {
       const said = text(words) ?? '';
-      if (CRESC_WORDS.test(said)) out.push({ wedge: 'crescendo' });
-      else if (DIM_WORDS.test(said)) out.push({ wedge: 'diminuendo' });
+      const wedge = wedgeFromWords(said);
+      if (wedge) out.push({ wedge });
     }
   }
   // The sound says how loud a plain mark plays where it was written; an accent stays relative.
