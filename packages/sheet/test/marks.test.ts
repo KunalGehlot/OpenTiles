@@ -35,6 +35,14 @@ describe('readMark', () => {
     expect(readMark('D.C.al Fine')).toEqual({ kind: 'jump', jump: { to: 'start', until: 'fine' } });
     expect(readMark('DC al Fine')).toEqual({ kind: 'jump', jump: { to: 'start', until: 'fine' } });
     expect(readMark('DS al Coda')).toEqual({ kind: 'jump', jump: { to: 'segno', until: 'coda' } });
+    expect(readMark('D.S. \uE047 al Coda')).toEqual({
+      kind: 'jump',
+      jump: { to: 'segno', until: 'coda' },
+    });
+    expect(readMark('D.C. e poi la Coda')).toEqual({
+      kind: 'jump',
+      jump: { to: 'start', until: 'coda' },
+    });
     expect(readMark('Da Capo Aria')).toBeNull();
     expect(readMark('Dal Segno Waltz')).toBeNull();
   });

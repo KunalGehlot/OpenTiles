@@ -35,11 +35,14 @@ export function readMark(text: string): TextMark | null {
   if (t === '') return null;
   // The jump word, then nothing or "al …" ("D.C.al Fine" and "DC al Fine" too); not a title such
   // as "Da Capo Aria".
-  const dc = /^(?:d\. ?c\.|dc(?= al\b)|da capo)(?: ?al\b.*| *)$/.test(t);
-  const ds = /^(?:d\. ?s\.|ds(?= al\b)|dal segno)(?: ?al\b.*| *)$/.test(t);
+  // Between the word and "al" (or "e poi la Coda") a sign may be written: "D.S. 𝄋 al Coda".
+  const rest = String.raw`(?: ?(?:[\uE047-\uE04B\u{1D10B}\u{1D10C}] ?)?(?:al|e poi)\b.*| *)$`;
+  const dc = new RegExp(String.raw`^(?:d\. ?c\.|dc(?= al\b)|da capo)` + rest, 'u').test(t);
+  const ds = new RegExp(String.raw`^(?:d\. ?s\.|ds(?= al\b)|dal segno)` + rest, 'u').test(t);
   if (dc || ds) {
     const fine = /\bal fine\b/.test(t);
-    const coda = /\bal coda\b/.test(t) || (/\bal\b/.test(t) && CODA.test(t));
+    const coda =
+      /\b(?:al|la) coda\b/.test(t) || (/\bal\b/.test(t) && CODA.test(t.replace(SEGNO, '')));
     const until = fine ? 'fine' : coda ? 'coda' : undefined;
     return {
       kind: 'jump',
