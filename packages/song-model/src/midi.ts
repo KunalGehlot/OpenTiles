@@ -2,7 +2,7 @@
 import { splitHands } from './handsplit';
 import { PEDAL_CONTROLLERS, tidyPedals } from './pedals';
 import { ImportError } from './errors';
-import { looksNotated, quantise, quantiseNotated } from './quantise';
+import { graceNotes, looksNotated, quantise, quantiseNotated } from './quantise';
 import { TempoMap } from './tempo';
 import type {
   KeySignatureEvent,
@@ -262,7 +262,13 @@ export function midiToSong(bytes: Uint8Array, options: MidiImportOptions = {}): 
 
   // A file written by notation software keeps its written rhythm; a played one is snapped to the
   // grid that fits the playing (spec §8).
-  const notated = looksNotated(raw, ppq);
+  // Grace notes and the notes they delay sit off the grid by design; they say nothing about
+  // whether the file came from notation software (P5-13).
+  const graces = graceNotes(raw, ppq);
+  const notated = looksNotated(
+    raw.filter((_, i) => !graces.grace[i] && !graces.delayed[i]),
+    ppq,
+  );
   const q = notated
     ? { notes: quantiseNotated(raw, ppq) }
     : quantise(
@@ -338,6 +344,7 @@ export function midiToSong(bytes: Uint8Array, options: MidiImportOptions = {}): 
         part: 0,
         measureIndex: measureIndexAt(measures, qn.startBeat),
         velocity: n.velocity,
+        ...(notated && graces.grace[i] ? { grace: true } : {}),
         sourceRefs: [],
       };
     })

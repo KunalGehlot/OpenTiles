@@ -195,3 +195,71 @@ export function quantiseNotated(notes: readonly TickNote[], ppq: number): Timed[
     return { startBeat: start / ppq, durationBeats: (end - start) / ppq };
   });
 }
+
+/**
+ * Grace notes in a file from notation software (P5-13). MuseScore plays a grace note on the beat
+ * for a fraction of it and starts the main note that much later, off the grid, while the main
+ * note still ends where it is written to: a run of short notes (each a sixth of a beat or less,
+ * together half a beat at most), one straight after the other and straight into the main note,
+ * whose first note sits on a coarser division of the beat than the main note does, and the main
+ * note on no division as coarse as a 16th. Real short notes do not match: 32nds leading into a
+ * beat have their main note on the coarser division, and a Scotch snap's dotted note starts on a
+ * 16th. An appoggiatura, which takes half its main note's value, sounds like two written notes and
+ * stays them. `grace` marks the grace notes, `delayed` the notes they come before.
+ */
+export function graceNotes(
+  notes: readonly TickNote[],
+  ppq: number,
+): { grace: boolean[]; delayed: boolean[] } {
+  const grace = notes.map(() => false);
+  const delayed = notes.map(() => false);
+  if (ppq < 24) return { grace, delayed };
+  const slack = Math.max(2, Math.round(ppq / 96));
+  const short = (n: TickNote) => n.endTick - n.startTick <= ppq / 6 + slack;
+  // NOTATED_DIVISIONS' index of 4 per beat: a main note on this division or a coarser one is
+  // written there, not pushed back by a grace note.
+  const sixteenth = NOTATED_DIVISIONS.indexOf(4);
+  const level = (tick: number) => {
+    const k = divisionOf(tick, ppq);
+    return k === undefined ? 99 : NOTATED_DIVISIONS.indexOf(k);
+  };
+  const byTrack = new Map<number, number[]>();
+  notes.forEach((n, i) => {
+    const list = byTrack.get(n.track) ?? [];
+    list.push(i);
+    byTrack.set(n.track, list);
+  });
+  for (const list of byTrack.values()) {
+    list.sort((a, b) => (notes[a]?.startTick ?? 0) - (notes[b]?.startTick ?? 0));
+    const starts = [...new Set(list.map((i) => notes[i]?.startTick ?? 0))];
+    const at = (tick: number) => list.filter((i) => notes[i]?.startTick === tick);
+    for (let k = 1; k < starts.length; k++) {
+      const mainStart = starts[k] as number;
+      // Walk back over the runs of short notes that end right where the next one starts.
+      let chainStart = mainStart;
+      const chain: number[] = [];
+      for (let j = k - 1; j >= 0; j--) {
+        const group = at(starts[j] as number);
+        const ok = group.every((i) => {
+          const n = notes[i] as TickNote;
+          return short(n) && Math.abs(n.endTick - chainStart) <= slack;
+        });
+        if (!ok || mainStart - (starts[j] as number) > ppq / 2) break;
+        chain.push(...group);
+        chainStart = starts[j] as number;
+      }
+      if (chain.length === 0 || level(mainStart) <= sixteenth) continue;
+      if (level(chainStart) >= level(mainStart)) continue;
+      // The main notes end on a division no finer than the one the run starts on.
+      const mains = at(mainStart);
+      const ends = mains.map((i) => (notes[i] as TickNote).endTick);
+      const endsWell = ends.some((e) =>
+        [0, 1, 2, 3].some((d) => level(e + d) <= Math.max(level(chainStart), 2)),
+      );
+      if (!endsWell || mains.some((i) => short(notes[i] as TickNote))) continue;
+      for (const i of chain) grace[i] = true;
+      for (const i of mains) delayed[i] = true;
+    }
+  }
+  return { grace, delayed };
+}

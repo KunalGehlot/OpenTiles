@@ -33,6 +33,12 @@ export interface SongNote {
   /** 1–5, from the score's fingering marks. */
   fingering?: number;
   /**
+   * A grace note (P5-13): a short note played on the beat just before its main note, which gives
+   * it its time, as notation software writes one into a MIDI file. It keeps the time it is played
+   * at and is practised like any other note; the score prints it small, before the main note.
+   */
+  grace?: boolean;
+  /**
    * References to the source glyphs this note came from (more than one for ties), as
    * `p{part}-m{sourceMeasure}-n{noteIndexInMeasure}`. The score view links these to rendered
    * glyphs.
