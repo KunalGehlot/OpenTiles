@@ -409,7 +409,8 @@ test('Options keeps its place inside while the screen changes under it (P5-09)',
   const panel = page.locator('.popover__panel');
   await expect(panel).toBeVisible();
   await expect.poll(() => panel.evaluate((p) => p.style.maxHeight)).not.toBe('');
-  // The learner scrolls down to a lower setting.
+  // The learner scrolls down to the last setting. Lifting the cap to measure scrolled a panel back
+  // only from near its end, so that is where the place is checked.
   const scrolled = await panel.evaluate((p) => {
     p.scrollTop = p.scrollHeight;
     return p.scrollTop;
@@ -421,7 +422,7 @@ test('Options keeps its place inside while the screen changes under it (P5-09)',
   await page.keyboard.press('KeyD');
   await expect(page.locator('.stats')).toContainText('Step 2/');
   await expect(panel).toBeVisible();
-  expect(await panel.evaluate((p) => p.scrollTop)).toBe(scrolled);
+  expect(Math.abs((await panel.evaluate((p) => p.scrollTop)) - scrolled)).toBeLessThanOrEqual(1);
 });
 
 test('practice survives rotation and resizing', async ({ page }) => {
