@@ -9,17 +9,17 @@
 The practice screen stacks its bars (the header, the practice controls, the status line, the
 overview strip, the loop bar when it is open) above the score and the falling notes. On a
 ⅓-width iPad window (Split View, 320 to 375 px) the controls bar wraps to three or four rows, more
-in German and French; on a short landscape window (Stage Manager, the on-screen keyboard's height
-taken) every row the bars take comes off the music. The score and the keyboard have floors (the
-scrolling score 116 px, the page view 150 px, the keyboard `clamp(150px, 28vh, 320px)`), so once
-the bars and the floors are taller than the window the page scrolls, and a learner playing has to
-scroll it back.
+in German and French; on a short landscape window (Stage Manager) every row the bars take comes
+off the music. The score and the keyboard have floors (the scrolling score 116 px, the page view
+150 px, the keyboard `clamp(150px, 28vh, 320px)`), so once the bars and the floors are taller
+than the window the page scrolls, and a learner playing has to scroll it back.
 
 Measured on `main` (83cc8fe) in Chromium, the page scrolled, without the loop bar:
 
 - the Score at 820×375 by 23 px and the Sheet by 57 px, in every language;
-- with Large print (root size 125 %): the Sheet at 320×744 by 16 px, at 700×450 by 14 px (63 px in
-  French, where the Score scrolled 27 px too), at 1180×521 by 13 px, the Score at 820×375 by 53 px;
+- with Large print (root size 125 %): the Sheet at 320×744 by 16 px, at 700×450 by 14 px
+  (63 px in French, where the Score scrolled 27 px too), at 1180×521 by 13 px, and the Score at
+  820×375 by 53 px;
 
 and at 320×744 the bars took 197 px in English, 239 px in German and 278 px in French. With the
 loop bar open the Score at 320×744 scrolled 18 px in German and 61 px in French.
@@ -37,22 +37,25 @@ the top of the Options panel**, with their names shown; everywhere else they sta
   root size: 480×520 px, and 600×650 px with Large print. It is decided in JavaScript
   (`apps/web/src/practice/compact.ts`) from the root's computed font size, on every resize and when
   the root's attributes change (Large print is one), because a CSS media query's `rem` is the
-  browser's default size and does not see Large print. The bar carries `data-compact` for the
-  stylesheet and the tests.
-- A full-screen iPad, upright or sideways, is never compact (744 px or more each way, so neither
-  rule holds even with Large print); nor are the desktop and iPad viewports the end-to-end tests
-  run at (1280×720 and 1080×810). The Swift UI test, which taps the Score switch, runs full screen.
+  browser's default size and does not see Large print. The bar carries `data-compact`, which the
+  end-to-end tests read.
+- In the iPad app a full-screen iPad, upright or sideways, is never compact (744 px or more each
+  way, so neither rule holds even with Large print); nor are the desktop and iPad viewports the
+  end-to-end tests run at (1280×720 and 1080×810). The Swift UI test, which taps the Score switch,
+  runs full screen. In Safari the browser's own bars come off the window's height, so an iPad mini
+  on its side with Large print may be compact there (a check on the device).
 - **One instance of each control.** The controls are built once and placed either in the bar or in
   the panel, never both. The Options panel mounts its contents only while open, so the click
   volume is now the practice screen's state (as the tempo already was) and the metronome control
   takes it as a prop; a volume set in the panel is the one it shows when it opens again and the
   one the click track keeps.
 - **The panel fits the window.** A panel opened under a tall header (⅓ width with Large print)
-  ends 8 px above the window's bottom and scrolls inside itself; it was capped at `100dvh − 4rem`
-  before, which a 96 px header ran past.
-- The falling notes' canvas is sized to its slot's height rounded down (it was `clientHeight`,
-  rounded to the nearest pixel), so a bar a fraction of a pixel tall no longer makes the page
-  scroll by one pixel.
+  ends 8 px above the window's bottom and scrolls inside itself, measured from the layout rather
+  than the box drawn while it fades in, and placed again whenever its contents change; it was
+  capped at `100dvh − 4rem` before, which a 96 px header ran past. This holds for every panel.
+- The falling notes' canvas is sized to its slot's computed height rounded down (it was
+  `clientHeight`, rounded to the nearest pixel), so a bar a fraction of a pixel tall no longer
+  makes the page scroll by one pixel.
 
 After the move, measured the same way and in every engine the tests run (Chromium, Firefox,
 WebKit, and WebKit as an iPad with a touch screen, with macOS and Linux fonts): without the loop
@@ -69,10 +72,14 @@ and the Score too except on a touch screen in French (39 px); the Sheet then sti
 ## Consequences
 
 - Short and ⅓-width windows give the music 40 to 100 px more, and the page stays still in the
-  cases above; the end-to-end tests check them in English, German and French, with and without
-  Large print, with a mouse and on a touch screen, along with the Options panel (every moved control inside it and pressable, the panel
-  inside the window, the page not growing when it opens) and the moved controls keeping their
-  values.
+  cases above. The end-to-end tests check, in English, German and French, with and without Large
+  print, with a mouse and on a touch screen: the falling notes, the Score and the Sheet at ⅓
+  width, at 700×450 and (with Large print) at 1194×600 and 1180×521 keep the page still, the
+  cases measured above allowed by what was measured with a few pixels to spare, for the language
+  they were measured in; at ⅓ width without Large print, the bars' height, and the falling notes
+  and the Score with the loop bar open; the Options panel (every moved control inside it and
+  pressable, the panel inside the window, the page not growing when it opens); and the moved
+  controls keeping their values.
 - On those windows the tempo, the metronome and the view are one tap further away. They are set
   before a run, so that is the trade; the view in use is always visible as the view itself.
 - **Still scrolling** (left for a later change, not hidden): the Sheet's page view at 375 px tall,
@@ -80,12 +87,12 @@ and the Score too except on a touch screen in French (39 px); the Sheet then sti
   print at 700×450 in German and French, the Sheet everywhere and on a touch screen the Score as
   well, and on a touch screen at a third of the width in French; the Sheet with the loop bar open
   at ⅓ width and at 700×450; the loop bar, 70 to 170 px tall, with Large print or on short
-  landscape windows (the crowded layout tests keep allowing the page to
-  scroll everywhere but on a full-screen iPad, 1194×600 still by 19 px once the safe-area insets
-  are added); and the Score at 820×375 with Large print, by 3 px. The end-to-end tests allow each
-  of these by what was measured, with a few pixels to spare, so that a change that makes one worse
-  fails. Making the loop bar compact is the next step if
-  learners report it.
+  landscape windows; and the Score at 820×375 with Large print, by 3 px. The crowded layout tests
+  (Large print, the 25-key keyboard and the loop bar together) keep allowing the page to scroll
+  everywhere but on a full-screen iPad (1194×600 still by 19 px once the safe-area insets are
+  added). The Sheet with the loop bar, 820×375 and the crowded layouts are measured here but not
+  held to a number by the tests. Making the loop bar compact is the next step if learners report
+  it.
 - End-to-end tests that use the view switch, the tempo or the metronome at a compact size reach
   them through `practiceControls()` in `e2e/practice-helpers.ts`, which opens Options when the
   window is compact.

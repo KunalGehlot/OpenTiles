@@ -113,9 +113,9 @@ The practice screen has a header and one control bar. The header shows the piece
 **Options** buttons. The bar holds the mode, **Restart**, **Plays on**, the hands, the metronome,
 **Loop**, the tempo and the view; Restart, the metronome and Loop show only their icon, and their
 name appears when you hover over them. Everything below is in the bar or under **Options**. In a
-narrow or short window (a third of an iPad's width, a short Stage Manager window, the on-screen
-keyboard's height taken, or Large print in a smaller window) the view, the tempo and the metronome
-are at the top of **Options** instead, so the music keeps its room.
+narrow or short window (a third of an iPad's width, a short Stage Manager window, or Large print
+in a smaller window) the view, the tempo and the metronome are at the top of **Options** instead,
+so the music keeps its room.
 
 - **Hands: Left / Both / Right.** Practise one hand alone. **Play other hand** makes the app play
   the hand you are not practising. When that hand begins first, its opening plays after the

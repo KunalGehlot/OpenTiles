@@ -239,18 +239,25 @@ const COMPACT_SIZES = {
 };
 /**
  * What the page may still scroll by, px, where the move is not enough (measured in ADR 0029 in
- * every engine, with macOS and Linux fonts): with Large print in German and French the Sheet at
- * 700×450 (14 px), and with a touch screen's 44 px controls the Score and the Sheet at 700×450
- * (25 and 61 px) and at 320×744 in French (14 and 50 px).
+ * every engine, with macOS and Linux fonts), by language: with Large print in German and French
+ * the Sheet at 700×450 (14 px), and with a touch screen's 44 px controls the Score and the Sheet
+ * at 700×450 (25 and 61 px) and in French at 320×744 (14 and 50 px). Everything else is 0.
  */
-const COMPACT_STILL_SCROLLS = {
-  fine: new Map([['700×450 Large print Sheet', 24]]),
-  coarse: new Map([
-    ['700×450 Large print Score', 32],
-    ['700×450 Large print Sheet', 72],
-    ['320×744 Large print Score', 24],
-    ['320×744 Large print Sheet', 64],
-  ]),
+const COMPACT_STILL_SCROLLS: Record<'fine' | 'coarse', Record<string, number>> = {
+  fine: {
+    'de 700×450 Large print Sheet': 24,
+    'fr 700×450 Large print Sheet': 24,
+  },
+  coarse: {
+    'de 700×450 Large print Score': 32,
+    'de 700×450 Large print Sheet': 72,
+    'fr 700×450 Large print Score': 32,
+    'fr 700×450 Large print Sheet': 72,
+    'fr 320×744 Large print Score': 24,
+    'fr 320×744 Large print Sheet': 64,
+    // With the loop bar open at ⅓ width (the Score by 39 px).
+    'fr 320×744 Score with the loop bar': 48,
+  },
 };
 
 const VIEWS = ['Falling notes', 'Score', 'Sheet'] as const;
@@ -320,7 +327,9 @@ for (const language of ['en', 'de', 'fr']) {
               message: `${label} ${name}: the page scrolls`,
               timeout: 5_000,
             })
-            .toBeLessThanOrEqual(COMPACT_STILL_SCROLLS[pointer].get(`${label} ${name}`) ?? 0);
+            .toBeLessThanOrEqual(
+              COMPACT_STILL_SCROLLS[pointer][`${language} ${label} ${name}`] ?? 0,
+            );
           softly(await popoverProblems(page), `${label} ${name} Options`).toEqual([]);
         }
         if (size.width < 400 && !largePrint) {
@@ -339,8 +348,10 @@ for (const language of ['en', 'de', 'fr']) {
           await expect(page.locator('.section-bar')).toBeVisible();
           for (const view of [1, 0]) {
             await showView(page, names, view);
-            // On a touch screen the Score still scrolls by up to 39 px (French, ADR 0029).
-            const most = view === 1 && pointer === 'coarse' ? 48 : 0;
+            const most =
+              COMPACT_STILL_SCROLLS[pointer][
+                `${language} ${label} ${VIEWS[view]} with the loop bar`
+              ] ?? 0;
             await softly
               .poll(() => pageScroll(page), {
                 message: `${label} ${VIEWS[view]} with the loop bar: the page scrolls`,
@@ -600,6 +611,10 @@ async function popoverProblems(page: Page): Promise<string[]> {
   await optionsButton(page).click();
   const panel = page.locator('.popover__panel');
   await expect(panel).toBeVisible();
+  // Measured once it has opened: while it fades in it is drawn a little smaller and higher.
+  await panel.evaluate((p) =>
+    Promise.all(p.getAnimations().map((a) => a.finished.catch(() => undefined))),
+  );
   const problems = await panel.evaluate((p, scrolled) => {
     const r = p.getBoundingClientRect();
     const misses: string[] = [];

@@ -137,6 +137,7 @@ and the device; a failure becomes a task at the top of the queue.
 | v0.7.0: Update a piece from a newer file and read it again; progress and PDF stay      | Both   | P5-13           | open                                 |
 | v0.8.0: a rhythm drill counted in and judged on time; accidentals drawn and asked for  | Both   | P5-05           | open                                 |
 | v0.9.0: at ⅓ width and short: tempo, metronome and view in Options; the page stays     | Both   | P5-09           | open                                 |
+| v0.9.0: Safari on an iPad mini sideways with Large print: are the controls in Options? | Both   | P5-09           | open                                 |
 | Frame time on an older iPad (falling notes, score, Player)                             | Both   | P4-11, P5-10    | open                                 |
 | The richer piano and the Player's room; stand mode                                     | Both   | P6-15, P6-17    | open                                 |
 | The Player over USB audio, and whether the microphone hears it                         | Safari | P6-13           | open                                 |
@@ -1049,9 +1050,9 @@ Record the outcome as an ADR in `docs/adr/` and tick it here.
 - **2026-12-18** — v0.8.0, sight-reading beyond the key and in time (P5-05; ADR 0028). Drills can
   have a few or many notes outside the key, with accidentals that hold to the end of their bar and
   courtesy accidentals in brackets after it, and rhythms in three levels (minims and semibreves,
-  then quavers and dotted minims, then dotted crotchets, syncopation, quaver rests and ties) played along
-  at 60, 80 or 100 after a count-in and judged on time. Links to earlier drills give the same
-  drills. P5-09 is Now and P5-08 Next.
+  then quavers and dotted minims, then dotted crotchets, syncopation, quaver rests and ties)
+  played along at 60, 80 or 100 after a count-in and judged on time. Links to earlier drills give
+  the same drills. P5-09 is Now and P5-08 Next.
 - **2026-12-18** — v0.7.0, the import gaps (P5-14, P5-18, P5-13; ADR 0027). The learner's PDF
   follows D.C. and D.S. jumps (al Fine, al Coda) and multi-bar rests: its words and signs are read
   where they are text, and a jump is inferred from the song where they are outlines. The Score tab

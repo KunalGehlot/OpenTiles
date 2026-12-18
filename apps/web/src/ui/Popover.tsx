@@ -40,6 +40,7 @@ export function Popover({
   // room on its side. Then it moves along until it fits, before it is painted. On a short window
   // it ends above the window's bottom and scrolls inside (P5-09): under a tall bar (⅓ width, Large
   // print) the stylesheet's limit alone would leave its last controls below the window.
+  const placeRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
     if (!open) return;
     const place = () => {
@@ -49,9 +50,13 @@ export function Popover({
       p.style.left = '';
       p.style.right = '';
       p.style.maxHeight = '';
+      // The height from the layout, not the box drawn: the panel opens with a small transform.
+      const top = r.getBoundingClientRect().top + p.offsetTop;
+      const room = window.innerHeight - EDGE - top;
+      if (top + p.offsetHeight > window.innerHeight - EDGE) {
+        p.style.maxHeight = `${Math.max(room, 96)}px`;
+      }
       const box = p.getBoundingClientRect();
-      const room = window.innerHeight - EDGE - box.top;
-      if (box.bottom > window.innerHeight - EDGE) p.style.maxHeight = `${Math.max(room, 96)}px`;
       const width = document.documentElement.clientWidth;
       const shift =
         box.right > width - EDGE ? width - EDGE - box.right : box.left < EDGE ? EDGE - box.left : 0;
@@ -59,10 +64,18 @@ export function Popover({
       p.style.left = `${box.left + shift - r.getBoundingClientRect().left}px`;
       p.style.right = 'auto';
     };
-    place();
+    placeRef.current = place;
     window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
+    return () => {
+      window.removeEventListener('resize', place);
+      placeRef.current = () => {};
+    };
   }, [open]);
+  // Placed again after every render while open: its contents can change meanwhile (on a compact
+  // window the practice controls come into it, or leave it when the window grows).
+  useLayoutEffect(() => {
+    if (open) placeRef.current();
+  });
 
   const close = () => {
     setOpen(false);
