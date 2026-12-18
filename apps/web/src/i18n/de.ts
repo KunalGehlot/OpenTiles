@@ -991,6 +991,31 @@ export const de: Readonly<Record<string, string>> = {
   '“{name}” is not a PDF file, so it cannot be kept as sheet music.':
     '„{name}“ ist keine PDF-Datei und kann daher nicht als Notenblatt gespeichert werden.',
   'sheet music added to {n} of them': 'bei {n} davon das Notenblatt ergänzt',
+  // Updating a library piece from a newer file or its own file read again (P5-13).
+  Update: 'Aktualisieren',
+  'Update the notes of {title}': 'Noten von {title} aktualisieren',
+  'Update “{title}”': '„{title}“ aktualisieren',
+  'Read the file it was imported from again with today’s OpenTiles, which may read more from it, or choose a newer MIDI or score file of the piece, such as one you corrected in your notation program.':
+    'Lies die Datei, aus der es importiert wurde, mit dem heutigen OpenTiles noch einmal ein, das vielleicht mehr daraus liest, oder wähle eine neuere MIDI- oder Notendatei des Stücks, etwa eine, die du in deinem Notenprogramm korrigiert hast.',
+  'Choose a newer MIDI or score file of the piece, such as one you corrected in your notation program.':
+    'Wähle eine neuere MIDI- oder Notendatei des Stücks, etwa eine, die du in deinem Notenprogramm korrigiert hast.',
+  'Its progress, tags and sheet music stay, and you can check the notes before anything changes.':
+    'Fortschritt, Stichwörter und Notenblatt bleiben erhalten, und du kannst die Noten prüfen, bevor sich etwas ändert.',
+  'Read the kept file again': 'Gespeicherte Datei neu einlesen',
+  'Choose a newer file…': 'Neuere Datei wählen …',
+  'This updates “{title}” in your library. Its progress, tags and sheet music stay.':
+    'Damit wird „{title}“ in deiner Bibliothek aktualisiert. Fortschritt, Stichwörter und Notenblatt bleiben erhalten.',
+  'This updates “{title}” in your library. Its progress and tags stay.':
+    'Damit wird „{title}“ in deiner Bibliothek aktualisiert. Fortschritt und Stichwörter bleiben erhalten.',
+  'This updates “{title}” in your library. Its progress and tags stay; the PDF you picked replaces its sheet music.':
+    'Damit wird „{title}“ in deiner Bibliothek aktualisiert. Fortschritt und Stichwörter bleiben erhalten; das gewählte PDF ersetzt sein Notenblatt.',
+  'The bars you chose to keep before (bars {from} to {to}) may not be the same bars in this file, so every bar is kept. You can choose them again below.':
+    'Die Takte, die du vorher behalten hast (Takt {from} bis {to}), sind in dieser Datei vielleicht andere, daher werden alle Takte behalten. Du kannst sie unten neu wählen.',
+  'Update the piece': 'Stück aktualisieren',
+  '“{title}” in your library was imported from a file of this name.':
+    '„{title}“ in deiner Bibliothek wurde aus einer Datei mit diesem Namen importiert.',
+  'Update that piece': 'Dieses Stück aktualisieren',
+  'Add as a new piece': 'Als neues Stück hinzufügen',
 
   // Chord drills (P7-04 to P7-12).
   Drills: 'Übungen',

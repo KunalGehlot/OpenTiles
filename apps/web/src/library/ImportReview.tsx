@@ -6,6 +6,7 @@ import { noteLabel } from '../lib/notes';
 import type { ImportSettings } from '../storage/db';
 import { t } from '../i18n';
 import type { Pending } from './pending';
+import type { UpdateTarget } from './update';
 
 /** The PDF that will be kept with the piece, with a way to leave it out before saving. */
 function SheetLine({ name, onRemove }: { name: string; onRemove?: () => void }) {
@@ -24,14 +25,32 @@ function SheetLine({ name, onRemove }: { name: string; onRemove?: () => void }) 
   );
 }
 
+/** What an update keeps, in words (P5-13). A PDF picked with the file replaces the piece's own. */
+function updateNotice(target: UpdateTarget, picked: boolean): string {
+  const title = target.title;
+  if (!target.sheetName)
+    return t('This updates “{title}” in your library. Its progress and tags stay.', { title });
+  return picked
+    ? t(
+        'This updates “{title}” in your library. Its progress and tags stay; the PDF you picked replaces its sheet music.',
+        { title },
+      )
+    : t('This updates “{title}” in your library. Its progress, tags and sheet music stay.', {
+        title,
+      });
+}
+
 /**
  * The import review screen (spec §8): title, what was read, and the settings applied before
- * saving. A sheet-only piece (a PDF with no notes yet) has only a title to check.
+ * saving. A sheet-only piece (a PDF with no notes yet) has only a title to check. With `update` it
+ * reviews new notes for a piece already in the library (P5-13), whose tags stay as they are.
  */
 export function ImportReview({
   pending,
   progress,
   keepSheet = false,
+  update,
+  choice,
   onChange,
   onSave,
   onCancel,
@@ -41,6 +60,13 @@ export function ImportReview({
   progress?: { index: number; total: number };
   /** The sheet belongs to a piece already saved, so it cannot be left out here. */
   keepSheet?: boolean;
+  /** The piece these notes update, instead of making a new piece. */
+  update?: UpdateTarget;
+  /**
+   * A piece in the library came from a file of this name: the learner chooses whether the import
+   * updates it or becomes a new piece.
+   */
+  choice?: { title: string; update: boolean; onChoose: (update: boolean) => void };
   onChange: (p: Pending) => void;
   onSave: () => void;
   onCancel: () => void;
@@ -73,6 +99,42 @@ export function ImportReview({
           {t('Piece {n} of {total}', { n: progress.index, total: progress.total })}
         </p>
       )}
+      {choice && (
+        <div className="stack" role="radiogroup" aria-labelledby="review-choice">
+          <p id="review-choice">
+            {t('“{title}” in your library was imported from a file of this name.', {
+              title: choice.title,
+            })}
+          </p>
+          <label className="check">
+            <input
+              type="radio"
+              name="review-choice"
+              checked={choice.update}
+              onChange={() => choice.onChoose(true)}
+            />
+            {t('Update that piece')}
+          </label>
+          <label className="check">
+            <input
+              type="radio"
+              name="review-choice"
+              checked={!choice.update}
+              onChange={() => choice.onChoose(false)}
+            />
+            {t('Add as a new piece')}
+          </label>
+        </div>
+      )}
+      {update && <p className="notice">{updateNotice(update, sheet !== undefined)}</p>}
+      {update?.droppedTrim && (
+        <p className="notice notice--warn">
+          {t(
+            'The bars you chose to keep before (bars {from} to {to}) may not be the same bars in this file, so every bar is kept. You can choose them again below.',
+            { from: update.droppedTrim.from + 1, to: update.droppedTrim.to + 1 },
+          )}
+        </p>
+      )}
       {pending.approximate && (
         <p className="row">
           <span className="badge badge--warn">{t('Approximate')}</span>
@@ -87,7 +149,7 @@ export function ImportReview({
           onChange={(e) => onChange({ ...pending, title: e.target.value })}
         />
       </label>
-      {sheet && (
+      {sheet ? (
         <SheetLine
           name={sheet.fileName}
           onRemove={
@@ -99,6 +161,8 @@ export function ImportReview({
                 }
           }
         />
+      ) : (
+        update?.sheetName && <SheetLine name={update.sheetName} />
       )}
       {sheetOnly ? (
         <p className="muted">
@@ -232,24 +296,26 @@ export function ImportReview({
           )}
         </>
       )}
-      <label className="field">
-        <span className="field__label">{t('Tags')}</span>
-        <input
-          type="text"
-          value={tagText}
-          placeholder={t('For example: exam, warm-up')}
-          onChange={(e) => {
-            setTagText(e.target.value);
-            onChange({ ...pending, tags: parseTags(e.target.value) });
-          }}
-        />
-        <span className="muted">
-          {t('Words to find the piece by in your library, with commas between them.')}
-        </span>
-      </label>
+      {!update && (
+        <label className="field">
+          <span className="field__label">{t('Tags')}</span>
+          <input
+            type="text"
+            value={tagText}
+            placeholder={t('For example: exam, warm-up')}
+            onChange={(e) => {
+              setTagText(e.target.value);
+              onChange({ ...pending, tags: parseTags(e.target.value) });
+            }}
+          />
+          <span className="muted">
+            {t('Words to find the piece by in your library, with commas between them.')}
+          </span>
+        </label>
+      )}
       <div className="row">
         <button className="primary" onClick={onSave}>
-          {t('Save to my library')}
+          {update ? t('Update the piece') : t('Save to my library')}
         </button>
         <button onClick={onCancel}>{t('Cancel')}</button>
       </div>
