@@ -70,6 +70,8 @@ Defined in `packages/song-model/src/types.ts` (ADR 0003).
   derived from the tempo map, so tempo changes and practice tempo scaling never touch note data.
 - Each `SongNote` has `pitch` (MIDI number), `startBeat`, `durationBeats`, `hand`, `staff`,
   `voice`, optional `fingering` and `velocity`, the `measureIndex` it starts in, and a stable `id`.
+  `grace` marks a grace note found in a MIDI file from notation software (P5-13, ADR 0027): it keeps
+  its played time, and the score writer prints it small before its main note.
   Tied notes are merged into one note; the original glyph references are kept in `sourceRefs` so the
   score view can colour every glyph of a tie.
 - `measures` lists the playback order of bars after repeats are unrolled, each with its start beat,
@@ -350,17 +352,22 @@ PDF (P5-17), so the switch is Falling notes | Score | Sheet. The remembered choi
 outlines, `detectLayout` finds staves, systems, barlines, repeats, endings and note
 heads per bar (a scanned page is read from its image instead, `drawingFromBitmap`), and
 `alignSong` maps each played measure to a written bar, unrolling repeats with the song model's
-`playbackOrder` and comparing notes per measure with heads per bar. The map is found once, in the
-background, and saved on the item; "Adjust bars" corrects it, and a corrected map is kept. A
+`playbackOrder` and comparing notes per measure with heads per bar. The page's text (pdf.js text
+content, `textsFromTextContent`) gives the jump marks and multi-bar rests (P5-14, ADR 0027):
+`readMark` reads D.C., D.S., Fine, To Coda, Coda, the segno and coda signs and a rest's number,
+`placeMarks` puts each on its bar, and a bar whose staves all have an H-bar is a multi-bar rest
+(`SheetBar.rest`). The alignment adds the jump orders, lets a rest take its bars, and infers jumps
+whose words are outlines from the song's length. The map is found once, in the background, and
+saved on the item; "Adjust bars" corrects it, and a corrected map is kept. A
 sheet-only piece (`format: 'pdf'`) opens as a reader. `SheetController` draws the pages lazily,
 moves the highlight and cursor from `requestAnimationFrame` and scrolls to keep the bar in view.
 
 **The Score tab follows the PDF** (P5-18). For a MIDI piece with a vector PDF, the analysis also
 reads which printed head draws each note (`readNotation`: heads matched to notes bar by bar, the
 clef and octave sign of each staff learnt through the piece) and keeps, with the map, each note's
-staff and spelling and each bar's clefs (`scoreHints` → `SheetMap.score`). `songToMusicXml` takes
-them, so the engraved score puts notes on the staff and with the letter the edition uses, and
-changes clef where it does. Only for a grand staff (two staves a system); not for scans, and not
+staff and spelling, each bar's clefs and octave signs, and the clef and octave-sign changes inside a
+bar (`scoreHints` → `SheetMap.score`). `songToMusicXml` takes them, so the engraved score puts notes
+on the staff and with the letter the edition uses, and changes clef and writes 8va where it does. Only for a grand staff (two staves a system); not for scans, and not
 once the learner has corrected the map. The PDF's notes are never taken: the notes stay the MIDI
 file's. The practice screen reads the PDF in the background whichever view is open
 (`ensureSheetMap`, one reading shared with the Sheet view) and engraves the Score tab again when it

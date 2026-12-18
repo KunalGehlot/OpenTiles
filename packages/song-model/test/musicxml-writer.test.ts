@@ -382,6 +382,99 @@ describe('song → MusicXML with the hints of a sheet-music PDF (P5-18)', () => 
     ).toContainEqual(['2', 'G']);
   });
 
+  // Four bars of quarters: the right hand high in bars 2–3, the left hand moving up in bar 4.
+  function highSong(): Song {
+    const notes: WrittenNote[] = [];
+    for (let bar = 0; bar < 4; bar++) {
+      for (let k = 0; k < 4; k++) {
+        const high = bar === 1 || bar === 2;
+        notes.push({ pitch: (high ? 96 : 72) + 2 * k, start: 4 * bar + k, value: 1 });
+        notes.push({
+          pitch: bar === 3 && k >= 2 ? 64 + k : 48 + k,
+          start: 4 * bar + k,
+          value: 1,
+          track: 1,
+        });
+      }
+    }
+    return midiToSong(notatedMidi(notes));
+  }
+  const shifts = (xml: string) =>
+    [
+      ...xml.matchAll(
+        /<measure number="(\d+)"|<octave-shift type="(\w+)" size="(\d+)" number="(\d)"/g,
+      ),
+    ]
+      .map((m) => (m[1] ? `|${m[1]}` : `${m[2]}${m[3]}:${m[4]}`))
+      .join(' ');
+
+  it('writes the octave sign the sheet has over the right hand, and reads back the same', () => {
+    const song = highSong();
+    const { xml } = songToMusicXml(song, {
+      notes: {},
+      clefs: {},
+      octaves: { 1: { 1: 1 }, 2: { 1: 1 } },
+    });
+    // An 8va: drawn an octave lower than it sounds ("down"), from bar 2 to the end of bar 3.
+    expect(shifts(xml)).toBe('|1 |2 down8:1 |3 stop8:1 |4');
+    expect(xml).toContain('<direction placement="above"><direction-type><octave-shift type="down"');
+    // MusicXML keeps the pitches as they sound.
+    expect(parse(xml).notes.map((n) => [n.pitch, n.startBeat])).toEqual(
+      parse(songToMusicXml(song).xml).notes.map((n) => [n.pitch, n.startBeat]),
+    );
+  });
+
+  it('writes 8vb and 15ma, and an octave sign that starts inside a bar', () => {
+    const song = highSong();
+    const { xml } = songToMusicXml(song, {
+      notes: {},
+      clefs: {},
+      octaves: { 0: { 2: -1 }, 2: { 1: 2 } },
+      changes: { 1: [{ staff: 1, beat: 2, octave: 1 }] },
+    });
+    expect(shifts(xml)).toBe('|1 up8:2 stop8:2 |2 down8:1 stop8:1 |3 down15:1 stop15:1 |4');
+    const bar2 = xml.split('<measure ')[2] ?? '';
+    // The 8va starts at the third beat: after two of the bar's notes on that staff.
+    const before = bar2.split('<octave-shift')[0] ?? '';
+    expect(before.match(/<note /g)?.length).toBe(2);
+  });
+
+  it('changes the clef inside a bar where the sheet does', () => {
+    const song = highSong();
+    const { xml } = songToMusicXml(song, {
+      notes: {},
+      clefs: { 3: { 2: 'F' } },
+      changes: { 3: [{ staff: 2, beat: 2, clef: 'G' }] },
+    });
+    const bar4 = xml.split('<measure ')[4] ?? '';
+    const lower = bar4.slice(bar4.lastIndexOf('<backup>'));
+    expect(lower.indexOf('<clef number="2"><sign>G</sign>')).toBeGreaterThan(
+      lower.indexOf('<note'),
+    );
+    expect(lower.split('<clef number="2"><sign>G</sign>')[0]?.match(/<note /g)?.length).toBe(2);
+    expect(parse(xml).notes.map((n) => n.pitch)).toEqual(
+      parse(songToMusicXml(song).xml).notes.map((n) => n.pitch),
+    );
+  });
+
+  it('takes only well-formed octave signs and changes from the hints', () => {
+    const song = highSong();
+    const damaged = {
+      notes: {},
+      clefs: {},
+      octaves: { 1: { 1: 7 }, 2: { 2: 'up' } },
+      changes: {
+        1: [
+          { staff: 3, beat: 1, octave: 1 },
+          { staff: 1, beat: Number.NaN, clef: 'X' },
+        ],
+      },
+    } as unknown as Parameters<typeof songToMusicXml>[1];
+    expect(songToMusicXml(song, damaged).xml).toBe(
+      songToMusicXml(song, { notes: {}, clefs: {} }).xml,
+    );
+  });
+
   it('ignores a spelling that cannot be the note', () => {
     const song = pieceSong();
     const first = song.notes[0];

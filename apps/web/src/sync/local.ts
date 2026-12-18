@@ -162,6 +162,9 @@ function librarySignature(row: LibraryRow): string {
     row.tags,
     // Only pieces with sheet music get the extra entry, so the others keep the signature they had.
     ...(sheet ? [[sheet.fileName, sheet.size, sheet.addedAt]] : []),
+    // Likewise for pieces whose notes were updated (P5-13): a file read again by today's importers
+    // changes only the song, which is too large to compare on every sync.
+    ...(row.updatedAt !== undefined ? [{ updatedAt: row.updatedAt }] : []),
   ]);
 }
 
@@ -455,6 +458,7 @@ export class SyncController {
       settings: (d.settings ?? { transpose: 0, swapHands: false }) as LibraryItem['settings'],
       tags: Array.isArray(d.tags) ? (d.tags as string[]) : [],
       addedAt: typeof d.addedAt === 'number' ? d.addedAt : Date.now(),
+      ...(typeof d.updatedAt === 'number' ? { updatedAt: d.updatedAt } : {}),
       ...(sheet ? { sheet } : {}),
     };
     let id: number;

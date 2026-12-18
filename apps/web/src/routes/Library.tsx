@@ -29,10 +29,13 @@ import type { Pending } from '../library/pending';
 import { RightsDialog } from '../library/RightsDialog';
 import { isSheetOnly, readSheetFile, sheetAttachment } from '../library/sheet';
 import type { SheetFile } from '../library/sheet';
-import { attachSheet, deletePiece, removeSheet } from '../library/store';
+import { attachSheet, deletePiece, removeSheet, replaceNotes } from '../library/store';
+import { pieceToUpdate, prepareUpdate } from '../library/update';
+import type { UpdateTarget } from '../library/update';
+import { UpdateNotesButton } from '../library/UpdateNotesButton';
 import { db, getSetting, setSetting } from '../storage/db';
 import type { LibraryRow } from '../storage/db';
-import { addLibraryItem } from '../storage/library';
+import { addLibraryItem, getLibraryItem } from '../storage/library';
 import { SearchBox } from '../ui/SearchBox';
 import { requestPersistence, shouldSuggestHomeScreen } from '../storage/persist';
 import { locale, t } from '../i18n';
@@ -51,6 +54,33 @@ function audioStageLabel(stage: AudioImportStage): string {
       return t('Reading the recording…');
     default:
       return t('Listening for notes…');
+  }
+}
+
+/**
+ * A piece already in the library that came from a file of the same name as the one being reviewed
+ * (P5-13): the review of it as an update, and whether the learner chose to update it rather than
+ * add a new piece. The import as a new piece keeps its own review, so switching back loses nothing.
+ */
+interface Match {
+  target: UpdateTarget;
+  pending: Pending;
+  update: boolean;
+}
+
+/** The update an imported file is offered as, or null when no single piece has its file's name. */
+async function matchFor(p: Pending): Promise<Match | null> {
+  if (isSheetOnly(p.base)) return null;
+  try {
+    const row = pieceToUpdate(await db.library.toArray(), p.fileName);
+    const item = row && (await getLibraryItem(row.id));
+    if (!item) return null;
+    // Adding is chosen first: another file can share the name (untitled.mid), and an update
+    // replaces the piece's kept file. Updating is one click away.
+    return { ...(await prepareUpdate(p, item, false)), update: false };
+  } catch {
+    // The file is still imported as a new piece, as before.
+    return null;
   }
 }
 
@@ -80,6 +110,7 @@ export function Library() {
   /** What to do once the learner confirms their rights: open the picker, or take dropped files. */
   const [afterRights, setAfterRights] = useState<(() => void) | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [match, setMatch] = useState<Match | null>(null);
   const [progress, setProgress] = useState<{ index: number; total: number } | null>(null);
   const [ask, setAsk] = useState<{ notes: File; sheet: File } | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
@@ -161,7 +192,10 @@ export function Library() {
       const p = await prepare(group, b.named);
       if (batch.current !== b) return;
       if (p) {
+        const m = await matchFor(p);
+        if (batch.current !== b) return;
         setProgress({ index: b.total - b.queue.length, total: b.total });
+        setMatch(m);
         setPending(p);
         return;
       }
@@ -186,6 +220,7 @@ export function Library() {
       saved: [],
     };
     setPending(null);
+    setMatch(null);
     void next();
   };
 
@@ -241,8 +276,25 @@ export function Library() {
     };
   }, []);
 
+  /** Saves the reviewed import as new notes for the piece of the same file name (P5-13). */
+  const saveUpdate = async ({ target, pending: update }: Match) => {
+    try {
+      // A PDF picked with the file replaces the piece's own; otherwise its own stays.
+      await replaceNotes(target.id, pieceNotes(update), update.sheet);
+    } catch (e) {
+      // The review stays open, so the file can still be added as a new piece.
+      fail(saveErrorMessage(e));
+      return;
+    }
+    batch.current?.saved.push({ id: target.id, practisable: true });
+    setPending(null);
+    setMatch(null);
+    await next();
+  };
+
   const save = async () => {
     if (!pending) return;
+    if (match?.update) return saveUpdate(match);
     const notes = pieceNotes(pending);
     let id: number;
     try {
@@ -259,6 +311,7 @@ export function Library() {
     batch.current?.saved.push({ id, practisable: !isSheetOnly(notes) });
     const first = (await db.library.count()) === 1;
     setPending(null);
+    setMatch(null);
     if (first) {
       // Not awaited: Firefox asks the user first, and the promise waits for their answer.
       void requestPersistence();
@@ -269,6 +322,7 @@ export function Library() {
 
   const skip = () => {
     setPending(null);
+    setMatch(null);
     void next();
   };
 
@@ -428,9 +482,19 @@ export function Library() {
 
       {pending && (
         <ImportReview
-          pending={pending}
+          pending={match?.update ? match.pending : pending}
           progress={progress ?? undefined}
-          onChange={setPending}
+          update={match?.update ? match.target : undefined}
+          choice={
+            match
+              ? {
+                  title: match.target.title,
+                  update: match.update,
+                  onChoose: (update) => setMatch({ ...match, update }),
+                }
+              : undefined
+          }
+          onChange={(p) => (match?.update ? setMatch({ ...match, pending: p }) : setPending(p))}
           onSave={() => void save()}
           onCancel={skip}
         />
@@ -533,6 +597,7 @@ function LibraryCard({
             >
               <Headphones /> {t('Listen')}
             </button>
+            <UpdateNotesButton item={{ ...item, id }} />
           </>
         )}
         <button

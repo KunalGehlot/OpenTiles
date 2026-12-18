@@ -50,6 +50,11 @@ export interface LibraryItem {
   settings: ImportSettings;
   tags: string[];
   addedAt: number;
+  /**
+   * When the notes were last replaced from a file (P5-13): a newer file, or the kept one read again
+   * by today's importers. Absent until then. Sync tells the versions apart by it.
+   */
+  updatedAt?: number;
   /** The sheet-music PDF for this piece, when the learner added one. */
   sheet?: SheetAttachment;
 }

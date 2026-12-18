@@ -8,6 +8,7 @@ import {
   putLibraryItem,
   setLibrarySheet,
 } from '../storage/library';
+import { libraryShiftKey, movePieceShift } from '../practice/piece-shift';
 import { sheetAttachment } from './sheet';
 import type { SheetFile } from './sheet';
 
@@ -38,22 +39,47 @@ export function sheetForNewSong(sheet: SheetAttachment): SheetAttachment {
   return rest;
 }
 
+/** The piece to change is not in the library (deleted meanwhile, in this tab or another). */
+export class MissingPieceError extends Error {
+  constructor() {
+    super('No such piece');
+    this.name = 'MissingPieceError';
+  }
+}
+
 /**
- * Gives a piece (usually a sheet-only one) the notes of a MIDI or score file, keeping its sheet,
- * id, tags and date so its place in the library and its links stay the same.
+ * Gives a piece the notes of a MIDI or score file: a sheet-only piece its first ones (ADR 0018), a
+ * piece with notes newer ones, or the same file read again by today's importers (P5-13). Its id,
+ * date and tags stay, and so does its progress, which is kept under its id: its place in the
+ * library and its links stay the same. Its sheet stays as `sheetForNewSong` keeps it, unless a new
+ * PDF picked with the file replaces it. Throws a `MissingPieceError`, writing nothing, when the
+ * piece is gone.
  */
-export async function addNotes(id: number, notes: PieceNotes): Promise<void> {
-  await db.transaction('rw', db.library, db.files, async () => {
+export async function replaceNotes(
+  id: number,
+  notes: PieceNotes,
+  newSheet?: SheetFile,
+): Promise<void> {
+  const before = await db.transaction('rw', db.library, db.files, async () => {
     const item = await getLibraryItem(id);
-    if (!item) throw new Error('No such piece');
+    if (!item) throw new MissingPieceError();
     const { sheet, ...rest } = item;
+    const kept = newSheet ? sheetAttachment(newSheet) : sheet && sheetForNewSong(sheet);
     await putLibraryItem({
       ...rest,
       ...notes,
       id,
-      ...(sheet ? { sheet: sheetForNewSong(sheet) } : {}),
+      // Sync tells the new version apart by this: a file read again keeps its name and size.
+      updatedAt: Date.now(),
+      ...(kept ? { sheet: kept } : {}),
     });
+    return item;
   });
+  // The key the learner moved the piece to is remembered by its file name (P5-04).
+  await movePieceShift(
+    libraryShiftKey(before),
+    libraryShiftKey({ addedAt: before.addedAt, fileName: notes.fileName }),
+  );
 }
 
 /** Deletes a piece, its sheet music (which is part of it) and its progress. */

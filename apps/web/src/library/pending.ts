@@ -5,6 +5,7 @@ import type { ImportSettings } from '../storage/db';
 import { t } from '../i18n';
 import { sheetOnlySong, titleFromFileName } from './sheet';
 import type { SheetFile } from './sheet';
+import { MissingPieceError } from './store';
 import type { PieceNotes } from './store';
 
 export interface Pending {
@@ -40,12 +41,19 @@ export function checkSize(file: { size: number }, limit: number): void {
 /** Reads a score file (MusicXML, MuseScore, ABC or MIDI) for the review screen. */
 export async function readScoreFile(file: Blob & { name: string }): Promise<Pending> {
   checkSize(file, MAX_SCORE_BYTES);
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  return readScoreBytes(file.name, new Uint8Array(await file.arrayBuffer()));
+}
+
+/**
+ * Reads a score file's bytes for the review screen: a picked file, or the file a library piece
+ * keeps, read again by today's importers (P5-13).
+ */
+export async function readScoreBytes(fileName: string, bytes: Uint8Array): Promise<Pending> {
   // The importers (and the MuseScore reader inside them) load only when a file is imported.
   const { importAnyScore } = await import('@opentiles/importers');
-  const base = await importAnyScore(file.name, bytes);
+  const base = await importAnyScore(fileName, bytes);
   return {
-    fileName: file.name,
+    fileName,
     bytes,
     base,
     title: base.title,
@@ -89,6 +97,8 @@ export function pieceNotes(pending: Pending): PieceNotes {
 
 /** What to tell the learner when IndexedDB refuses to save a piece. */
 export function saveErrorMessage(e: unknown): string {
+  // A piece being updated was deleted meanwhile (P5-13), perhaps in another tab.
+  if (e instanceof MissingPieceError) return t('This piece is not in your library on this device.');
   // Most often the browser's storage is full, or blocked in a private window.
   const full = e instanceof DOMException && e.name === 'QuotaExceededError';
   return full

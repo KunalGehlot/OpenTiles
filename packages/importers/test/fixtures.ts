@@ -62,6 +62,21 @@ export const volta = (endings: string, measures = 1, open = false) =>
 export const voltaEnd = (measures = 1) =>
   `<Spanner type="Volta"><prev><location><measures>-${measures}</measures></location></prev></Spanner>`;
 
+/** A dynamics mark; `velocity` is MuseScore's own playback value for it, when it writes one. */
+export const dynamic = (subtype: string, velocity?: number) =>
+  `<Dynamic><subtype>${subtype}</subtype>${
+    velocity === undefined ? '' : `<velocity>${velocity}</velocity>`
+  }</Dynamic>`;
+
+/** A hairpin (0 crescendo, 1 diminuendo, 2/3 their "cresc."/"dim." lines) starting here. */
+export const hairpin = (subtype: number, measures = 1, fractions = '-1/2') =>
+  `<Spanner type="HairPin"><HairPin><subtype>${subtype}</subtype></HairPin><next><location><measures>${measures}</measures><fractions>${fractions}</fractions></location></next></Spanner>`;
+
+export const hairpinEnd = (measures = 1, fractions = '1/2') =>
+  `<Spanner type="HairPin"><prev><location><measures>-${measures}</measures><fractions>${fractions}</fractions></location></prev></Spanner>`;
+
+export const staffText = (text: string) => `<StaffText><text>${text}</text></StaffText>`;
+
 export interface MsMeasure {
   voices: string[];
   len?: string;

@@ -1,6 +1,6 @@
 // Reads generated PDFs with pdf.js in Node, as the app does in the browser.
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { drawingFromOperatorList } from '../src';
+import { drawingFromOperatorList, textsFromTextContent } from '../src';
 import type { PageDrawing } from '../src';
 
 export async function drawingsOf(bytes: Uint8Array): Promise<PageDrawing[]> {
@@ -15,14 +15,15 @@ export async function drawingsOf(bytes: Uint8Array): Promise<PageDrawing[]> {
         intent: 'any',
         annotationMode: pdfjs.AnnotationMode.DISABLE,
       });
-      drawings.push(
-        drawingFromOperatorList(
-          list,
-          viewport.transform,
-          { width: viewport.width, height: viewport.height },
-          pdfjs.OPS,
-        ),
+      const drawing = drawingFromOperatorList(
+        list,
+        viewport.transform,
+        { width: viewport.width, height: viewport.height },
+        pdfjs.OPS,
       );
+      // The words on the page, as the app reads them (P5-14).
+      drawing.texts = textsFromTextContent(await page.getTextContent(), viewport.transform);
+      drawings.push(drawing);
     }
     return drawings;
   } finally {

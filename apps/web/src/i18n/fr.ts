@@ -994,6 +994,31 @@ export const fr: Readonly<Record<string, string>> = {
   '“{name}” is not a PDF file, so it cannot be kept as sheet music.':
     '« {name} » n’est pas un fichier PDF et ne peut donc pas être gardé comme partition.',
   'sheet music added to {n} of them': 'partition ajoutée à {n} d’entre eux',
+  // Updating a library piece from a newer file or its own file read again (P5-13).
+  Update: 'Mettre à jour',
+  'Update the notes of {title}': 'Mettre à jour les notes de {title}',
+  'Update “{title}”': 'Mettre à jour « {title} »',
+  'Read the file it was imported from again with today’s OpenTiles, which may read more from it, or choose a newer MIDI or score file of the piece, such as one you corrected in your notation program.':
+    'Relis le fichier dont il a été importé avec l’OpenTiles d’aujourd’hui, qui peut en lire davantage, ou choisis un fichier MIDI ou de partition plus récent du morceau, par exemple un fichier que tu as corrigé dans ton logiciel de notation.',
+  'Choose a newer MIDI or score file of the piece, such as one you corrected in your notation program.':
+    'Choisis un fichier MIDI ou de partition plus récent du morceau, par exemple un fichier que tu as corrigé dans ton logiciel de notation.',
+  'Its progress, tags and sheet music stay, and you can check the notes before anything changes.':
+    'Sa progression, ses étiquettes et sa partition restent, et tu peux vérifier les notes avant que quoi que ce soit ne change.',
+  'Read the kept file again': 'Relire le fichier gardé',
+  'Choose a newer file…': 'Choisir un fichier plus récent…',
+  'This updates “{title}” in your library. Its progress, tags and sheet music stay.':
+    'Cela met à jour « {title} » dans ta bibliothèque. Sa progression, ses étiquettes et sa partition restent.',
+  'This updates “{title}” in your library. Its progress and tags stay.':
+    'Cela met à jour « {title} » dans ta bibliothèque. Sa progression et ses étiquettes restent.',
+  'This updates “{title}” in your library. Its progress and tags stay; the PDF you picked replaces its sheet music.':
+    'Cela met à jour « {title} » dans ta bibliothèque. Sa progression et ses étiquettes restent ; le PDF que tu as choisi remplace sa partition.',
+  'The bars you chose to keep before (bars {from} to {to}) may not be the same bars in this file, so every bar is kept. You can choose them again below.':
+    'Les mesures que tu avais gardées (mesures {from} à {to}) ne sont peut-être pas les mêmes dans ce fichier, donc toutes les mesures sont gardées. Tu peux les choisir à nouveau ci-dessous.',
+  'Update the piece': 'Mettre à jour le morceau',
+  '“{title}” in your library was imported from a file of this name.':
+    '« {title} » dans ta bibliothèque a été importé depuis un fichier de ce nom.',
+  'Update that piece': 'Mettre à jour ce morceau',
+  'Add as a new piece': 'Ajouter comme nouveau morceau',
 
   // Chord drills (P7-04 to P7-12).
   Drills: 'Exercices',

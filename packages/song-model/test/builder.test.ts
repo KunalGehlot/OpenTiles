@@ -77,6 +77,101 @@ describe('playbackOrder', () => {
     expect(playbackOrder(marks, { repeatFrom: 'lastForwardRepeat' })).toEqual([0, 1, 2, 1, 2]);
   });
 
+  describe('with D.C. and D.S. jumps (P5-14)', () => {
+    it('goes back to the start after D.C. al Fine and stops at Fine', () => {
+      // 0 | 1 Fine || 2 | 3 D.C. al Fine ||
+      const marks = [
+        bar(),
+        bar({ fine: true }),
+        bar(),
+        bar({ jump: { to: 'start', until: 'fine' } }),
+      ];
+      expect(playbackOrder(marks)).toEqual([0, 1, 2, 3, 0, 1]);
+    });
+
+    it('goes back to the segno after D.S. al Fine', () => {
+      const marks = [
+        bar(),
+        bar({ segno: true }),
+        bar({ fine: true }),
+        bar({ jump: { to: 'segno', until: 'fine' } }),
+      ];
+      expect(playbackOrder(marks)).toEqual([0, 1, 2, 3, 1, 2]);
+    });
+
+    it('takes the coda from To Coda after D.C. al Coda', () => {
+      // 0 | 1 To Coda | 2 D.C. al Coda || Coda 3 | 4 ||
+      const marks = [
+        bar(),
+        bar({ toCoda: true }),
+        bar({ jump: { to: 'start', until: 'coda' } }),
+        bar({ coda: true }),
+        bar(),
+      ];
+      expect(playbackOrder(marks)).toEqual([0, 1, 2, 0, 1, 3, 4]);
+    });
+
+    it('plays a D.C. without "al" to the end', () => {
+      const marks = [bar(), bar({ jump: { to: 'start' } }), bar()];
+      expect(playbackOrder(marks)).toEqual([0, 1, 0, 1, 2]);
+    });
+
+    it('ignores Fine and To Coda before the jump, and takes each jump once', () => {
+      // The probe score's shape: D.S. al Coda, then a D.C. al Fine in the coda.
+      const marks = [
+        bar(),
+        bar({ fine: true }),
+        bar({ segno: true }),
+        bar(),
+        bar({ toCoda: true }),
+        bar({ jump: { to: 'segno', until: 'coda' } }),
+        bar({ coda: true }),
+        bar({ jump: { to: 'start', until: 'fine' } }),
+      ];
+      expect(playbackOrder(marks)).toEqual([0, 1, 2, 3, 4, 5, 2, 3, 4, 6, 7, 0, 1]);
+    });
+
+    it('plays the repeats once and takes the last ending after the jump', () => {
+      // |: 0 [1 1 :| [2 2 | 3 D.C. al Fine — the second time through: 0 2 (Fine on 2).
+      const marks = [
+        bar({ forwardRepeat: true }),
+        bar({ endingStart: [1], endingStop: true, backwardRepeat: true }),
+        bar({ endingStart: [2], endingStop: true, fine: true }),
+        bar({ jump: { to: 'start', until: 'fine' } }),
+      ];
+      expect(playbackOrder(marks)).toEqual([0, 1, 0, 2, 3, 0, 2]);
+      expect(playbackOrder(marks, { repeatsAfterJump: true })).toEqual([0, 1, 0, 2, 3, 0, 1, 0, 2]);
+    });
+
+    it('repeats a section before the jump at its end', () => {
+      // 0 |: 1 | 2 D.C. :| — the repeat comes first, then the jump.
+      const marks = [
+        bar(),
+        bar({ forwardRepeat: true }),
+        bar({ backwardRepeat: true, jump: { to: 'start' } }),
+      ];
+      expect(playbackOrder(marks)).toEqual([0, 1, 2, 1, 2, 0, 1, 2]);
+    });
+
+    it('plays a repeat inside the coda, which is new music, not the second time through', () => {
+      // 0 | S 1 | 2 To Coda | 3 D.S. al Coda || Coda |: 4 | 5 :|
+      const marks = [
+        bar(),
+        bar({ segno: true }),
+        bar({ toCoda: true }),
+        bar({ jump: { to: 'segno', until: 'coda' } }),
+        bar({ coda: true, forwardRepeat: true }),
+        bar({ backwardRepeat: true }),
+      ];
+      expect(playbackOrder(marks)).toEqual([0, 1, 2, 3, 1, 2, 4, 5, 4, 5]);
+    });
+
+    it('does not jump to a segno that is not there', () => {
+      const marks = [bar(), bar({ jump: { to: 'segno', until: 'fine' } }), bar()];
+      expect(playbackOrder(marks)).toEqual([0, 1, 2]);
+    });
+  });
+
   it('stops on malformed input instead of looping', () => {
     const marks = [bar({ forwardRepeat: true, backwardRepeat: true, repeatTimes: 1e9 })];
     expect(playbackOrder(marks).length).toBeLessThanOrEqual(32);

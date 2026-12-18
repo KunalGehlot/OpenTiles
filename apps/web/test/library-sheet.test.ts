@@ -16,10 +16,10 @@ import {
   titleFromFileName,
 } from '../src/library/sheet';
 import {
-  addNotes,
   attachSheet,
   deletePiece,
   removeSheet,
+  replaceNotes,
   sheetForNewSong,
 } from '../src/library/store';
 import { db } from '../src/storage/db';
@@ -274,7 +274,7 @@ describe('sheet music in the library', () => {
 
   it('adds the notes to a sheet-only piece, keeping its sheet, id, tags and date', async () => {
     const id = await addLibraryItem(sheetOnlyItem(false));
-    await addNotes(id, notes);
+    await replaceNotes(id, notes);
     const item = await getLibraryItem(id);
     expect(item).toMatchObject({
       id,
@@ -293,7 +293,7 @@ describe('sheet music in the library', () => {
 
   it('keeps a map the learner corrected when the song changes', async () => {
     const id = await addLibraryItem(sheetOnlyItem(true));
-    await addNotes(id, notes);
+    await replaceNotes(id, notes);
     expect((await getLibraryItem(id))?.sheet?.map).toEqual(map(true));
     expect(sheetForNewSong(sheetOnlyItem(false).sheet!)).not.toHaveProperty('map');
     expect(sheetForNewSong(sheetOnlyItem().sheet!)).not.toHaveProperty('map');

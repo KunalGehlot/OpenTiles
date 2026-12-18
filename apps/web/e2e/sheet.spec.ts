@@ -38,7 +38,7 @@ function sheetPage() {
 const sheetPdf = () => scorePdf([sheetPage()]);
 
 /** A song in 4/4 at a brisk tempo with the bars played out, as a MIDI file would have them. */
-function songOf(played: readonly number[]) {
+function songOf(played: readonly number[], heads: readonly number[] = HEADS) {
   const measures = played.map((_, index) => ({
     index,
     number: String(index + 1),
@@ -47,9 +47,9 @@ function songOf(played: readonly number[]) {
     lengthBeats: 4,
   }));
   const notes = played.flatMap((bar, index) =>
-    Array.from({ length: HEADS[bar] ?? 0 }, (_, k) => ({
+    Array.from({ length: heads[bar] ?? 0 }, (_, k) => ({
       pitch: 60 + ((bar * 3 + k * 2) % 12),
-      startBeat: index * 4 + (k * 4) / (HEADS[bar] ?? 1),
+      startBeat: index * 4 + (k * 4) / (heads[bar] || 1),
       durationBeats: 0.5,
       hand: 'right',
       staff: 1,
@@ -184,6 +184,39 @@ async function recordBars(page: Page): Promise<void> {
     requestAnimationFrame(sample);
   });
 }
+
+test('the highlight follows a D.C. al Fine and stays on a multi-bar rest for its bars (P5-14)', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  // Eight written bars: "Fine" over bar 3, a rest of three bars as bar 5, "D.C. al Fine" over bar
+  // 8. Played: 1 2 3 4 5 5 5 6 7 8, then from the start to the Fine: 1 2 3.
+  const heads = [3, 5, 6, 4, 0, 2, 5, 6];
+  const played = [0, 1, 2, 3, 4, 4, 4, 5, 6, 7, 0, 1, 2];
+  const bars: FixtureBar[] = heads.map((h) => ({ width: 120, heads: h }));
+  bars[2] = { ...bars[2]!, words: [{ text: 'Fine', at: 'end' }], end: 'double' };
+  bars[4] = { width: 120, rest: { bars: 3, number: 'text' } };
+  bars[7] = { ...bars[7]!, words: [{ text: 'D.C. al Fine', at: 'end' }], end: 'final' };
+  const pdf = scorePdf([{ systems: [{ bars: bars.slice(0, 4) }, { bars: bars.slice(4) }] }]);
+  const id = await addPiece(page, {
+    title: 'Jump test',
+    format: 'midi',
+    song: songOf(played, heads),
+    pdf,
+  });
+  await page.goto(`./#/practice/library/${id}`);
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sheet' }).click();
+  const panel = page.getByRole('region', { name: 'Your sheet music' });
+  await expect(panel).toHaveAttribute('data-map', 'ready', { timeout: 30_000 });
+  expect((await storedMap(page, id))?.barOfMeasure).toEqual(played);
+
+  await recordBars(page);
+  await page.getByRole('button', { name: 'Listen', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  const shown = () => page.evaluate(() => (window as unknown as { shownBars: number[] }).shownBars);
+  // After the last bar the highlight goes back to the first and stops at the Fine.
+  await expect.poll(shown, { timeout: 30_000 }).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2]);
+});
 
 test('the Sheet view draws the learner’s PDF and the highlight follows the music through a repeat', async ({
   page,

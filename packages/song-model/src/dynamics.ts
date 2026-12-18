@@ -48,6 +48,16 @@ const ACCENTS: Readonly<Record<string, { onset?: number; sforzando?: true; level
   sfpp: { sforzando: true, level: 33 },
 };
 
+/** "cresc.", "crescendo", "dim.", "decresc." written as words: a hairpin without the hairpin. */
+const CRESC_WORDS = /^\s*(cresc|crescendo)\b/i;
+const DIM_WORDS = /^\s*(dim|dimin|diminuendo|decresc|decrescendo)\b/i;
+
+/** The wedge a direction's words stand for ("cresc." grows, "dim." fades), if any. */
+export function wedgeFromWords(words: string): 'crescendo' | 'diminuendo' | undefined {
+  if (CRESC_WORDS.test(words)) return 'crescendo';
+  return DIM_WORDS.test(words) ? 'diminuendo' : undefined;
+}
+
 /** One dynamics mark as an importer reads it, in beats from the start of its source measure. */
 export interface RawDynamic {
   posBeats: number;

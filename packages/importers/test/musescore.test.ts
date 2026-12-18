@@ -5,11 +5,15 @@ import { parseMscx, readMuseScore, unzipMscz } from '../src/musescore';
 import {
   chord,
   domParser,
+  dynamic,
+  hairpin,
+  hairpinEnd,
   keySig3,
   keySig4,
   measure,
   mscx,
   rest,
+  staffText,
   tempoMark,
   timeSig,
   tuplet,
@@ -545,6 +549,146 @@ describe('parseMscx tempo changes and keys', () => {
       }),
     );
     expect(song.warnings).toEqual(['Repeat signs for several bars are not played yet.']);
+  });
+
+  describe('dynamics marks (P5-13)', () => {
+    const four = (...marks: string[]) =>
+      chord('quarter', [60]) +
+      chord('quarter', [62]) +
+      chord('quarter', [64]) +
+      chord('quarter', [65]) +
+      marks.join('');
+    const q = (pitch: number) => chord('quarter', [pitch]);
+    const one = (voices: string[], extra: string[] = []) =>
+      parse(
+        mscx({
+          parts: [{ staves: [1] }],
+          staves: {
+            1: [
+              measure({ voices: [timeSig(4, 4) + tempoMark(60) + voices[0]] }),
+              ...voices.slice(1).map((v) => measure({ voices: [v] })),
+              ...extra.map((v) => measure({ voices: [v] })),
+            ],
+          },
+        }),
+      );
+    const velocities = (song: ReturnType<typeof parse>) => song.notes.map((n) => n.velocity);
+
+    it('sets the loudness from a mark by its name', () => {
+      expect(velocities(one([dynamic('p') + four()]))).toEqual([49, 49, 49, 49]);
+      expect(velocities(one([dynamic('ff') + four()]))).toEqual([112, 112, 112, 112]);
+    });
+
+    it('takes the level from the velocity MuseScore wrote for a plain mark', () => {
+      expect(velocities(one([dynamic('p', 40) + four()]))).toEqual([40, 40, 40, 40]);
+      // Accents keep their own shape: sfz lifts only its note over the music around it.
+      const song = one([dynamic('p') + q(60) + dynamic('sfz', 112) + q(62) + q(64) + q(65)]);
+      const v = velocities(song);
+      expect(v[0]).toBe(49);
+      expect(v[1]).toBeGreaterThan(70);
+      expect(v.slice(2)).toEqual([49, 49]);
+    });
+
+    it('plays fp as forte on its note and piano after it', () => {
+      expect(velocities(one([dynamic('fp', 96) + four()]))).toEqual([96, 49, 49, 49]);
+    });
+
+    it('changes loudness at the position of the mark inside the bar', () => {
+      const v = velocities(one([dynamic('p') + q(60) + q(62) + dynamic('f') + q(64) + q(65)]));
+      expect(v).toEqual([49, 49, 96, 96]);
+    });
+
+    it('ramps a crescendo hairpin up to the mark that ends it', () => {
+      const song = one([
+        dynamic('p') + q(60) + q(62) + hairpin(0) + q(64) + q(65),
+        dynamic('f') + hairpinEnd() + four(),
+      ]);
+      const v = velocities(song);
+      expect(v.slice(0, 2)).toEqual([49, 49]);
+      expect(v[2]).toBe(49);
+      expect(v[3]).toBeGreaterThan(49);
+      expect(v[3]).toBeLessThan(96);
+      expect(v.slice(4)).toEqual([96, 96, 96, 96]);
+    });
+
+    it('ramps a diminuendo hairpin down, and reads the line forms as hairpins too', () => {
+      for (const [start, end] of [
+        [1, 49],
+        [3, 49],
+      ] as const) {
+        const v = velocities(
+          one([
+            dynamic('f') + q(60) + q(62) + hairpin(start) + q(64) + q(65),
+            dynamic('p') + hairpinEnd() + four(),
+          ]),
+        );
+        expect(v[3]).toBeLessThan(96);
+        expect(v[3]).toBeGreaterThan(end);
+        expect(v[4]).toBe(end);
+      }
+      const up = velocities(
+        one([
+          dynamic('p') + q(60) + q(62) + hairpin(2) + q(64) + q(65),
+          dynamic('f') + hairpinEnd() + four(),
+        ]),
+      );
+      expect(up[3]).toBeGreaterThan(49);
+    });
+
+    it('keeps a mark on the lower staff away from the upper one', () => {
+      const song = parse(
+        mscx({
+          parts: [piano],
+          staves: {
+            1: [measure({ voices: [timeSig(4, 4) + tempoMark(60) + dynamic('f') + four()] })],
+            2: [measure({ voices: [timeSig(4, 4) + dynamic('p') + chord('whole', [48])] })],
+          },
+        }),
+      );
+      const upper = song.notes.filter((n) => n.staff === 1).map((n) => n.velocity);
+      const lower = song.notes.filter((n) => n.staff === 2).map((n) => n.velocity);
+      expect(upper).toEqual([96, 96, 96, 96]);
+      expect(lower).toEqual([49]);
+    });
+
+    it('reads "cresc." and "dim." staff text as a wedge without a hairpin', () => {
+      const song = one([
+        dynamic('p') + q(60) + staffText('cresc.') + q(62) + q(64) + q(65),
+        dynamic('f') + four(),
+      ]);
+      const v = velocities(song);
+      expect(v[0]).toBe(49);
+      expect(v[2]).toBeGreaterThan(49);
+      expect(v[2]).toBeLessThan(96);
+      const down = velocities(
+        one([dynamic('f') + staffText('dim.') + four(), dynamic('p') + four()]),
+      );
+      expect(down[2]).toBeLessThan(96);
+      // Ordinary text is not a mark.
+      expect(velocities(one([dynamic('f') + staffText('dolce') + four()]))).toEqual([
+        96, 96, 96, 96,
+      ]);
+    });
+
+    it('leaves a score without marks at its unmarked velocity', () => {
+      expect(velocities(one([four()]))).toEqual([undefined, undefined, undefined, undefined]);
+    });
+
+    it('reads MuseScore 2 hairpins closed by an endSpanner', () => {
+      const v = velocities(
+        one([
+          dynamic('p') +
+            q(60) +
+            q(62) +
+            '<HairPin id="1"><subtype>0</subtype></HairPin>' +
+            q(64) +
+            q(65),
+          dynamic('f') + '<endSpanner id="1"/>' + four(),
+        ]),
+      );
+      expect(v[3]).toBeGreaterThan(49);
+      expect(v[3]).toBeLessThan(96);
+    });
   });
 
   it('says an archive that expands too far is too large, not broken', () => {

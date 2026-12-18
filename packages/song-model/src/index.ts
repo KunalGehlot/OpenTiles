@@ -45,6 +45,7 @@ export {
   DYNAMIC_VELOCITIES,
   isNotated,
   UNMARKED_VELOCITY,
+  wedgeFromWords,
 } from './dynamics';
 export type { DynamicEvent, DynamicNote, RawDynamic } from './dynamics';
 export { PEDAL_CONTROLLERS, PEDAL_DOWN, pedalsBefore, tidyPedals } from './pedals';

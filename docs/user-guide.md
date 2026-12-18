@@ -297,8 +297,8 @@ Open **My library** and press **Import a file…**.
 | Format     | Extensions                          | Notes                                                    |
 | ---------- | ----------------------------------- | -------------------------------------------------------- |
 | MusicXML   | `.musicxml`, `.xml`, `.mxl`         | Best quality; exported by MuseScore, Finale, Dorico etc. |
-| MuseScore  | `.mscz`, `.mscx`                    | Read directly                                            |
-| ABC        | `.abc`                              | Plain-text notation, common for folk tunes               |
+| MuseScore  | `.mscz`, `.mscx`                    | Read directly, with its dynamics (p, f, hairpins)        |
+| ABC        | `.abc`                              | Plain-text notation, common for folk tunes; dynamics too |
 | MIDI       | `.mid`                              | Hands are split at a point you can change                |
 | Recordings | `.wav` `.mp3` `.m4a` `.ogg` `.flac` | The notes are detected on your device; approximate       |
 | Sheet PDF  | `.pdf`                              | Kept with a piece as your sheet music; no notes are read |
@@ -334,12 +334,43 @@ notes come from the MIDI file, and the PDF is kept as the sheet music you read.
   score file with **Add the MIDI or score file** on its card.
 - Every piece's card can **Add sheet music (PDF)**, or **Replace** and **Remove** the one it has. A
   piece with sheet music has a **Sheet** badge.
+- The **Sheet** view's highlight follows the music as the MIDI file plays it: through repeats,
+  first and second endings, **D.C.** and **D.S.** jumps (al Fine, al Coda) and multi-bar rests.
+  OpenTiles reads the jump words from the PDF where they are text, and otherwise works the jump out
+  from the music; if it gets a bar wrong, **Adjust bars** puts it right.
 - For a MIDI file with its PDF, the **Score** tab follows how the PDF writes the music: the staff
-  each note is on, how it is spelt (F♯ or G♭) and where the clefs change. OpenTiles reads this from
-  the printed notes of the PDF, on your device, the first time the piece opens. Scanned PDFs, and
-  pieces whose bars you corrected with **Adjust bars**, keep OpenTiles' own engraving.
+  each note is on, how it is spelt (F♯ or G♭), where the clefs change, inside a bar too, and its
+  octave signs (8va). OpenTiles reads this from the printed notes of the PDF, on your device, the
+  first time the piece opens. Scanned PDFs, and pieces whose bars you corrected with **Adjust
+  bars**, keep OpenTiles' own engraving.
+- A MIDI file exported from notation software shows its grace notes as small grace notes in the
+  **Score** tab; you still play them, just before the note they lead to.
 - PDFs up to 60 MB are accepted. Like the rest of your library they stay on this device and go only
   into your own encrypted backup.
+
+### Updating a piece
+
+Corrected a MIDI file in your notation program, or want a piece read again now that OpenTiles reads
+more from files (pedals, written rhythm)? Update the piece instead of importing it a second time:
+its progress, tags and sheet music stay, and so does its place in the library.
+
+- Press **Update** on the piece's card, then **Read the kept file again** (OpenTiles keeps the file
+  you imported) or **Choose a newer file…** for a newer MIDI or score file of the piece.
+- The **Check the import** step says which piece it updates and starts from that piece's title,
+  tempo, transpose, swapped hands and hand split point, so you see the notes as you will practise
+  them. **Update the piece** saves them.
+- The bars you chose to keep stay chosen if the new file has the same bars as the old one. If not
+  (a bar more or less, or bars read differently), every bar is kept and the check step says so;
+  choose them again there.
+- Sheet music stays with the piece. If you corrected its bars with **Adjust bars**, they are kept and
+  matched to the new notes; otherwise OpenTiles finds the bars again the next time the piece opens.
+- Importing a file with the same name as a piece in your library (upper and lower case aside) asks
+  whether to **Update that piece** or **Add as a new piece**. Adding a new piece is chosen first, so
+  a different file that only shares the name never replaces a piece by accident; it starts from the
+  file, as any import does. A PDF picked together with the file replaces the
+  piece's sheet music. If two or more pieces have that name, the file is added as a new piece.
+- A recording can't be read again on its card; choose a newer file for it, or import the recording
+  again.
 
 ## Settings
 

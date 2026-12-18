@@ -13,7 +13,7 @@ import { ImportReview } from './ImportReview';
 import { pieceNotes, readScoreFile, saveErrorMessage } from './pending';
 import type { Pending } from './pending';
 import { RightsDialog } from './RightsDialog';
-import { addNotes } from './store';
+import { replaceNotes } from './store';
 
 type Step =
   { kind: 'rights' } | { kind: 'review'; pending: Pending } | { kind: 'error'; message: string };
@@ -83,7 +83,7 @@ export function AddNotesButton({
 
   const save = async (pending: Pending) => {
     try {
-      await addNotes(itemId, pieceNotes(pending));
+      await replaceNotes(itemId, pieceNotes(pending));
     } catch (e) {
       setStep({ kind: 'error', message: saveErrorMessage(e) });
       return;

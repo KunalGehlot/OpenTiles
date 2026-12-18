@@ -362,3 +362,72 @@ describe('importScore with ABC', () => {
     expect(importScore('new.abc', strToU8('X:1\nT:Café\nK:C\nC|\n')).title).toBe('Café');
   });
 });
+
+describe('parseAbc dynamics (P5-13)', () => {
+  const velocities = (body: string, header?: string) =>
+    parseAbc(tune(body, header)).notes.map((n) => n.velocity);
+
+  it('plays the notes after a mark at its level', () => {
+    expect(velocities('!p! C D E F|')).toEqual([49, 49, 49, 49]);
+    expect(velocities('!ppp! C D|!ffff! E F|')).toEqual([16, 16, 127, 127]);
+    expect(velocities('+mf+ C D E F|')).toEqual([80, 80, 80, 80]);
+  });
+
+  it('applies a mark at the note it precedes, also inside a chord', () => {
+    expect(velocities('C D !f! E F|')).toEqual([80, 80, 96, 96]);
+    expect(velocities('C D [!f!EG] F|')).toEqual([80, 80, 96, 96, 96]);
+  });
+
+  it('lifts only the note of a sforzando, and plays fp forte then piano', () => {
+    const v = velocities('!p! C !sfz! D E F|');
+    expect(v[0]).toBe(49);
+    expect(v[1]).toBeGreaterThan(70);
+    expect(v.slice(2)).toEqual([49, 49]);
+    expect(velocities('!fp! C D E F|')).toEqual([96, 49, 49, 49]);
+  });
+
+  it('ramps a hairpin between its marks, in both spellings', () => {
+    for (const [open, close] of [
+      ['!crescendo(!', '!crescendo)!'],
+      ['!<(!', '!<)!'],
+    ] as const) {
+      const v = velocities(`!p! C D ${open} E F|${close} !f! G A B c|`);
+      expect(v.slice(0, 3)).toEqual([49, 49, 49]);
+      expect(v[3]).toBeGreaterThan(49);
+      expect(v[3]).toBeLessThan(96);
+      expect(v.slice(4)).toEqual([96, 96, 96, 96]);
+    }
+    for (const [open, close] of [
+      ['!diminuendo(!', '!diminuendo)!'],
+      ['!>(!', '!>)!'],
+    ] as const) {
+      const v = velocities(`!f! C D ${open} E F|${close} !p! G A B c|`);
+      expect(v[3]).toBeLessThan(96);
+      expect(v[3]).toBeGreaterThan(49);
+      expect(v.slice(4)).toEqual([49, 49, 49, 49]);
+    }
+  });
+
+  it('treats !>! as an accent and unknown decorations as nothing', () => {
+    expect(velocities('!>! C !fermata! D !trill! E !foo! F|')).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('keeps a mark in one voice away from another', () => {
+    const song = parseAbc(
+      'X:1\nT:t\nM:4/4\nL:1/4\nK:C\n[V:1] !f! C D E F|\n[V:2] !p! C,, D,, E,, F,,|\n',
+    );
+    const of = (staff: number) =>
+      song.notes.filter((n) => n.staff === staff).map((n) => n.velocity);
+    expect(of(1)).toEqual([96, 96, 96, 96]);
+    expect(of(2)).toEqual([49, 49, 49, 49]);
+  });
+
+  it('leaves a tune without marks at no velocity', () => {
+    expect(velocities('C D E F|')).toEqual([undefined, undefined, undefined, undefined]);
+  });
+});

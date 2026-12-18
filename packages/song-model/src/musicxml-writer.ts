@@ -4,7 +4,8 @@
 // The score draws the song as it is: every note at its own bar, onset and pitch, so the score
 // views link glyphs to notes exactly as they do for a MusicXML file (ADR 0009). What the writer
 // decides is only how to show it: staves and clefs, spelling and accidentals, voices, ties at
-// barlines and beats, rests, beams and triplets.
+// barlines and beats, rests, beams and triplets. Grace notes (P5-13) are printed small before
+// their main note, which is written from where they start: the time they took from it.
 import { sustainMarks } from './pedals';
 import type { PedalMark } from './pedals';
 import type { KeySignatureEvent, Measure, Song, SongNote, TimeSignatureEvent } from './types';
@@ -18,6 +19,13 @@ export interface ScoreHints {
   notes: Record<string, { staff?: 1 | 2; step?: string; alter?: number }>;
   /** By bar (index into `song.measures`): the clef each staff starts the bar with. */
   clefs: Record<number, { 1?: 'G' | 'F'; 2?: 'G' | 'F' }>;
+  /**
+   * By bar: the octave sign each staff starts the bar under, as octaves the notes sound above
+   * where they are written (1 for 8va, 2 for 15ma, -1 for 8vb, -2 for 15mb); none when absent.
+   */
+  octaves?: Record<number, { 1?: number; 2?: number }>;
+  /** By bar: where a staff's clef or octave sign changes inside it, in beats from its start. */
+  changes?: Record<number, { staff: 1 | 2; beat: number; clef?: 'G' | 'F'; octave?: number }[]>;
 }
 
 export interface WrittenScore {
@@ -594,6 +602,26 @@ const clefXml = (staff: number, clef: Clef) =>
     ? `<clef number="${staff}"><sign>G</sign><line>2</line></clef>`
     : `<clef number="${staff}"><sign>F</sign><line>4</line></clef>`;
 
+// --- Octave signs (P5-18) ---------------------------------------------------------------------
+
+/** An octave sign from hints, which may come from a backup or another device: ±1, ±2 or none. */
+const octaveOf = (v: unknown): number => (v === 1 || v === 2 || v === -1 || v === -2 ? v : 0);
+
+/**
+ * An octave sign starting or ending on a staff. MusicXML keeps the pitches as they sound and says
+ * which way the print is shifted: under an 8va (`octave` 1) the heads are drawn an octave lower,
+ * `type="down"`; under an 8vb, `up`. 15ma and 15mb are two octaves.
+ */
+function octaveShiftXml(staff: number, octave: number, stop = false): string {
+  const size = Math.abs(octave) === 2 ? 15 : 8;
+  const type = stop ? 'stop' : octave > 0 ? 'down' : 'up';
+  const placement = stop ? '' : ` placement="${octave > 0 ? 'above' : 'below'}"`;
+  return (
+    `<direction${placement}><direction-type><octave-shift type="${type}" size="${size}" number="${staff}"/>` +
+    `</direction-type><staff>${staff}</staff></direction>`
+  );
+}
+
 // --- Writer -----------------------------------------------------------------------------------
 
 const escapeXml = (text: string) =>
@@ -692,14 +720,18 @@ export function songToMusicXml(song: Song, hints?: ScoreHints): WrittenScore {
   };
   const segments: Segment[][][] = bars.map(() => [[], []]);
   const spelled: Spelling[] = [];
+  const { gracesOf, writtenStart } = graceRuns(song.notes, staffOf, barOf);
+  const attached = new Set([...gracesOf.values()].flat());
   song.notes.forEach((n, i) => {
-    const start = toDivs(n.startBeat);
+    const start = writtenStart[i] ?? toDivs(n.startBeat);
     const end = Math.max(start + SHORTEST, toDivs(n.startBeat + n.durationBeats));
     const first = barOf(start);
     const hint = hints?.notes[n.id];
     spelled[i] =
       (hint?.step !== undefined ? spellAs(n.pitch, hint.step, hint.alter ?? 0) : null) ??
       spellPitch(n.pitch, keyOfBar[first]?.fifths ?? 0, keyOfBar[first]?.minor ?? false);
+    // A grace note takes no room in the bar: it is written with its main note.
+    if (attached.has(i)) return;
     for (let b = first; b < bars.length; b++) {
       const bar = bars[b] as { start: number; end: number };
       if (bar.start >= end) break;
@@ -744,6 +776,23 @@ export function songToMusicXml(song: Song, hints?: ScoreHints): WrittenScore {
   let lastTime = '';
   let lastKey = '';
   const lastClef: (Clef | undefined)[] = [undefined, undefined];
+  // The octave sign each staff is under so far, and where the sheet's reading changes a clef or
+  // an octave sign inside a bar (validated: hints may come from anywhere).
+  const octaveNow = [0, 0];
+  const startOctave = (b: number, staff: 1 | 2) => octaveOf(hints?.octaves?.[b]?.[staff]);
+  const changesIn = (b: number, staff: 1 | 2, length: number) => {
+    const list = hints?.changes?.[b];
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((c) => c?.staff === staff && Number.isFinite(c.beat))
+      .map((c) => ({
+        div: toDivs(c.beat),
+        clef: c.clef === 'G' || c.clef === 'F' ? c.clef : undefined,
+        octave: c.octave === undefined ? undefined : octaveOf(c.octave),
+      }))
+      .filter((c) => c.div > 0 && c.div < length)
+      .sort((x, y) => x.div - y.div);
+  };
   let tempoIndex = 0;
   const pedalMarks = sustainMarks(song.pedals ?? []).map((m) => ({
     div: toDivs(m.beat),
@@ -826,12 +875,40 @@ export function songToMusicXml(song: Song, hints?: ScoreHints): WrittenScore {
       const sounding = voices.map((chords) => chords.reduce((sum, c) => sum + c.end - c.start, 0));
       const main = sounding.indexOf(Math.max(...sounding));
       const pieces = voices.map((chords, v) => piecesOf(chords, length, metre, v === main));
-      markAccidentals(pieces, spelled, key.fifths);
+      // The grace notes written before a piece: those of its first note that starts here.
+      const gracesFor = (p: Piece) => {
+        const g = p.first ? p.segments.find((s) => !s.tieStop && gracesOf.has(s.note)) : undefined;
+        return g ? graceGroups(gracesOf.get(g.note) ?? [], song.notes).flat() : [];
+      };
+      const graceMarks = new Map<number, string | undefined>();
+      markAccidentals(pieces, spelled, key.fifths, gracesFor, graceMarks);
       const stems = voices.length > 1;
+      const inside = changesIn(b, staff, length);
+      const shiftTo = (octave: number) => {
+        const now = octaveNow[staff - 1] ?? 0;
+        if (octave === now) return;
+        if (now !== 0) written.push(octaveShiftXml(staff, now, true));
+        if (octave !== 0) written.push(octaveShiftXml(staff, octave));
+        octaveNow[staff - 1] = octave;
+      };
       pieces.forEach((list, v) => {
         if (written.length) written.push(`<backup><duration>${length}</duration></backup>`);
         const voice = v + 1 + (staff - 1) * MAX_VOICES;
+        // The staff's octave sign and clef changes go with its main voice, which fills the bar.
+        if (v === main) shiftTo(startOctave(b, staff));
+        const changeTo = (c: (typeof inside)[number]) => {
+          if (c.clef && c.clef !== lastClef[staff - 1]) {
+            written.push(`<attributes>${clefXml(staff, c.clef)}</attributes>`);
+            lastClef[staff - 1] = c.clef;
+          }
+          if (c.octave !== undefined) shiftTo(c.octave);
+        };
         for (const p of list) {
+          if (v === main) {
+            while (inside.length && (inside[0] as { div: number }).div <= p.start) {
+              changeTo(inside.shift() as (typeof inside)[number]);
+            }
+          }
           if (p.space) {
             written.push(
               `<forward><duration>${p.divs}</duration><voice>${voice}</voice><staff>${staff}</staff></forward>`,
@@ -850,12 +927,48 @@ export function songToMusicXml(song: Song, hints?: ScoreHints): WrittenScore {
               written.push(pedalXml(m.mark, Math.max(0, m.div - p.start)));
             }
           }
+          // Grace notes before the piece's first note, numbered in the bar as the reader numbers
+          // every note element.
+          const graced = p.first
+            ? p.segments.find((g) => !g.tieStop && gracesOf.has(g.note))
+            : undefined;
+          for (const group of graced
+            ? graceGroups(gracesOf.get(graced.note) ?? [], song.notes)
+            : []) {
+            const single =
+              group.length === 1 && (gracesOf.get(graced?.note ?? -1)?.length ?? 0) === 1;
+            group.forEach((g, k) => {
+              const id = `p0-m${b}-n${noteIndex++}`;
+              refs[g]?.push(id);
+              written.push(
+                graceXml(
+                  id,
+                  spelled[g] as Spelling,
+                  k > 0,
+                  single,
+                  voice,
+                  staff,
+                  graceMarks.get(g),
+                ),
+              );
+            });
+          }
           const ids = p.segments.map((_, i) => `p0-m${b}-n${noteIndex + i}`);
           p.segments.forEach((s, i) => refs[s.note]?.push(ids[i] as string));
           noteIndex += Math.max(1, p.segments.length);
           written.push(
             pieceXml(p, ids, voice, staff, stems ? (v === 0 ? 'up' : 'down') : undefined, spelled),
           );
+        }
+        if (v === main) {
+          for (const c of inside.splice(0)) changeTo(c);
+          // A sign that does not go on into the next bar ends with this one.
+          const next = b + 1 < measures.length ? startOctave(b + 1, staff) : 0;
+          const now = octaveNow[staff - 1] ?? 0;
+          if (now !== 0 && next !== now) {
+            written.push(octaveShiftXml(staff, now, true));
+            octaveNow[staff - 1] = 0;
+          }
         }
       });
     }
@@ -876,6 +989,101 @@ export function songToMusicXml(song: Song, hints?: ScoreHints): WrittenScore {
 }
 
 const round = (x: number) => Math.round(x * 1000) / 1000;
+
+/**
+ * Which grace notes (P5-13) go before which main note, and where each note is written. A run of
+ * grace notes on one staff, one after the other, belongs to the note (or chord) on that staff that
+ * starts where the run ends, in the same bar; that note is written from the run's start. A grace
+ * note with no such main note is written as an ordinary note.
+ */
+function graceRuns(
+  notes: readonly SongNote[],
+  staffOf: (n: SongNote) => 1 | 2,
+  barOf: (div: number) => number,
+): { gracesOf: Map<number, number[]>; writtenStart: (number | undefined)[] } {
+  const gracesOf = new Map<number, number[]>();
+  const writtenStart: (number | undefined)[] = notes.map(() => undefined);
+  const near = DIVISIONS / 8;
+  const graces = notes
+    .map((n, i) => ({ n, i }))
+    .filter(({ n }) => n.grace === true)
+    .sort((a, b) => a.n.startBeat - b.n.startBeat);
+  const used = new Set<number>();
+  for (const { n, i } of graces) {
+    if (used.has(i)) continue;
+    const staff = staffOf(n);
+    // The run: this grace note and those on its staff that start where it (or its chord) ends.
+    const run = [i];
+    let end = toDivs(n.startBeat + n.durationBeats);
+    for (;;) {
+      const next = graces.filter(
+        ({ n: m, i: j }) =>
+          !used.has(j) &&
+          !run.includes(j) &&
+          staffOf(m) === staff &&
+          (Math.abs(toDivs(m.startBeat) - end) <= near ||
+            Math.abs(toDivs(m.startBeat) - toDivs(n.startBeat)) < 1),
+      );
+      if (next.length === 0) break;
+      for (const { i: j, n: m } of next) {
+        run.push(j);
+        end = Math.max(end, toDivs(m.startBeat + m.durationBeats));
+      }
+    }
+    const runStart = toDivs(n.startBeat);
+    // The main note starts after the run (a note held from the run's start is not it), and of the
+    // notes near the run's end, the nearest.
+    const mains = notes
+      .map((m, j) => ({ m, j }))
+      .filter(
+        ({ m }) =>
+          m.grace !== true &&
+          staffOf(m) === staff &&
+          toDivs(m.startBeat) > runStart &&
+          Math.abs(toDivs(m.startBeat) - end) <= near,
+      );
+    const offs = mains.map(({ m }) => Math.abs(toDivs(m.startBeat) - end));
+    const nearest = mains[offs.indexOf(Math.min(...offs))];
+    const first = nearest ? toDivs(nearest.m.startBeat) : Infinity;
+    const chord = mains.filter(({ m }) => toDivs(m.startBeat) === first);
+    if (chord.length === 0 || barOf(first) !== barOf(runStart)) continue;
+    for (const j of run) used.add(j);
+    const [head] = chord;
+    if (head) gracesOf.set(head.j, run);
+    for (const { j } of chord) writtenStart[j] = runStart;
+  }
+  return { gracesOf, writtenStart };
+}
+
+/** A run's grace notes by onset (a grace chord together), each group from the lowest note up. */
+function graceGroups(run: readonly number[], notes: readonly SongNote[]): number[][] {
+  const groups = new Map<number, number[]>();
+  for (const i of run) {
+    const at = toDivs(notes[i]?.startBeat ?? 0);
+    groups.set(at, [...(groups.get(at) ?? []), i]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([, list]) => list.sort((a, b) => (notes[a]?.pitch ?? 0) - (notes[b]?.pitch ?? 0)));
+}
+
+/** A grace note: slashed when it is the only one (an acciaccatura), else a run of sixteenths. */
+function graceXml(
+  id: string,
+  sp: Spelling,
+  chord: boolean,
+  single: boolean,
+  voice: number,
+  staff: number,
+  accidental: string | undefined,
+): string {
+  return (
+    `<note id="${id}">${chord ? '<chord/>' : ''}<grace${single ? ' slash="yes"' : ''}/>` +
+    `<pitch><step>${sp.step}</step>${sp.alter ? `<alter>${sp.alter}</alter>` : ''}<octave>${sp.octave}</octave></pitch>` +
+    `<voice>${voice}</voice><type>${single ? 'eighth' : '16th'}</type>` +
+    `${accidental ? `<accidental>${accidental}</accidental>` : ''}<staff>${staff}</staff></note>`
+  );
+}
 
 /** A sustain pedal mark under the lower staff, `offset` divisions into the next note or rest. */
 function pedalXml(mark: PedalMark, offset: number): string {
@@ -901,17 +1109,35 @@ function tempoMark(bpm: number, metre: Metre): string {
  * Accidentals for one staff in one bar: an alteration the key signature or an earlier note on the
  * same line and octave does not give is written; a tie continuation never repeats one.
  */
-function markAccidentals(voices: Piece[][], spelled: readonly Spelling[], fifths: number): void {
-  const heads: { piece: Piece; i: number; start: number }[] = [];
+function markAccidentals(
+  voices: Piece[][],
+  spelled: readonly Spelling[],
+  fifths: number,
+  gracesFor: (piece: Piece) => readonly number[] = () => [],
+  graceMarks: Map<number, string | undefined> = new Map(),
+): void {
+  // Grace notes come just before their piece, in the same bar's accidentals (P5-13).
+  const heads: { piece: Piece; i: number; start: number; grace?: number }[] = [];
   for (const list of voices) {
     for (const piece of list) {
       piece.accidentals = piece.segments.map(() => undefined);
+      gracesFor(piece).forEach((g, k) =>
+        heads.push({ piece, i: -1, start: piece.start - 0.5 + k * 1e-3, grace: g }),
+      );
       piece.segments.forEach((_, i) => heads.push({ piece, i, start: piece.start }));
     }
   }
   heads.sort((a, b) => a.start - b.start);
   const state = new Map<string, number>();
-  for (const { piece, i } of heads) {
+  for (const { piece, i, grace } of heads) {
+    if (grace !== undefined) {
+      const sp = spelled[grace] as Spelling;
+      const line = `${sp.step}${sp.octave}`;
+      const current = state.get(line) ?? keyAlter(sp.step, fifths);
+      graceMarks.set(grace, current !== sp.alter ? ACCIDENTALS[sp.alter] : undefined);
+      state.set(line, sp.alter);
+      continue;
+    }
     const seg = piece.segments[i] as Segment;
     const sp = spelled[seg.note] as Spelling;
     if (seg.tieStop || !piece.first) continue;
