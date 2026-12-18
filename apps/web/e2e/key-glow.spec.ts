@@ -78,6 +78,21 @@ function keyRow(page: Page): Promise<number[]> {
 }
 
 /**
+ * The bottom row once the screen has stopped redrawing it (a keyboard that just connected can change
+ * the layout a moment later): two readings 300 ms apart that agree.
+ */
+async function steadyRow(page: Page): Promise<number[]> {
+  let last = await keyRow(page);
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(300);
+    const now = await keyRow(page);
+    if (now.length > 0 && now.join() === last.join()) return now;
+    last = now;
+  }
+  return last;
+}
+
+/**
  * How many pixels of the bottom row differ from `base`: a struck, lit or held key (its flash,
  * dip, held colour or hold bar). This drill shows no keys to play, so nothing else changes there.
  */
@@ -95,6 +110,25 @@ async function litPixels(page: Page, base: number[]): Promise<number> {
   return n;
 }
 
+// How long a let-go key may take to go dark: flash 0.35 s, dip 0.16 s, hold fade 0.4 s, and the
+// frames a slow runner drops. A key that stays lit (the bug these tests catch) never gets there.
+const DARK_WITHIN = 3000;
+
+/**
+ * The lit pixels once a held key's flash is over: the count, read until two readings 300 ms apart
+ * agree, so a slow runner still drawing the flash does not set it.
+ */
+async function settled(page: Page, base: number[]): Promise<number> {
+  let last = -1;
+  for (let i = 0; i < 20; i++) {
+    const now = await litPixels(page, base);
+    if (now === last) return now;
+    last = now;
+    await page.waitForTimeout(300);
+  }
+  return last;
+}
+
 /** Holds a computer key (a white key, not a C, whose octave label sits on the row) and lets go. */
 async function playAndRelease(page: Page, base: number[], code: string): Promise<void> {
   await page.keyboard.down(code);
@@ -102,13 +136,12 @@ async function playAndRelease(page: Page, base: number[], code: string): Promise
   await expect.poll(() => litPixels(page, base), { timeout: 2000 }).toBeGreaterThan(5);
   await page.waitForTimeout(500);
   await page.keyboard.up(code);
-  // Dark again within a second: flash 0.35 s, dip 0.16 s, hold fade 0.4 s, plus a moment.
-  await expect.poll(() => litPixels(page, base), { timeout: 1000, intervals: [50] }).toBe(0);
+  await expect.poll(() => litPixels(page, base), { timeout: DARK_WITHIN, intervals: [50] }).toBe(0);
 }
 
 test('a played key goes dark while iPadOS interrupts the sound, and after', async ({ page }) => {
   await openDrill(page);
-  const base = await keyRow(page);
+  const base = await steadyRow(page);
   expect(base.length).toBeGreaterThan(0);
   // The first key starts the sound.
   await playAndRelease(page, base, 'KeyF');
@@ -120,7 +153,7 @@ test('a played key goes dark while iPadOS interrupts the sound, and after', asyn
 
 test('a key held while the page is hidden goes dark', async ({ page }) => {
   await openDrill(page);
-  const base = await keyRow(page);
+  const base = await steadyRow(page);
   await playAndRelease(page, base, 'KeyF');
   await page.keyboard.down('KeyS');
   await expect.poll(() => litPixels(page, base), { timeout: 2000 }).toBeGreaterThan(5);
@@ -134,7 +167,7 @@ test('a key held while the page is hidden goes dark', async ({ page }) => {
     window.dispatchEvent(new Event('blur'));
     visibility('visible');
   });
-  await expect.poll(() => litPixels(page, base), { timeout: 1000, intervals: [50] }).toBe(0);
+  await expect.poll(() => litPixels(page, base), { timeout: DARK_WITHIN, intervals: [50] }).toBe(0);
   await page.keyboard.up('KeyS');
 });
 
@@ -185,22 +218,23 @@ test('a key held on an unplugged MIDI keyboard goes dark; one held on the comput
   });
   await openDrill(page);
   await expect(page.getByText('Digital Piano').first()).toBeAttached({ timeout: 5000 });
-  const base = await keyRow(page);
+  const base = await steadyRow(page);
   // F4 held on the computer: once its flash is over, what stays lit is the held key alone.
   await page.keyboard.down('KeyF');
-  await page.waitForTimeout(1200);
-  const computer = await litPixels(page, base);
+  await page.waitForTimeout(600);
+  const computer = await settled(page, base);
   expect(computer).toBeGreaterThan(5);
-  // A4 held on the keyboard as well.
+  // A4 held on the keyboard as well: lit beside F4 once the screen has drawn it.
   await page.evaluate(() => window.__midi.press(69));
-  await page.waitForTimeout(1200);
-  expect(await litPixels(page, base)).toBeGreaterThan(computer + 5);
+  await expect.poll(() => litPixels(page, base), { timeout: 3000 }).toBeGreaterThan(computer + 5);
+  await page.waitForTimeout(600);
+  expect(await settled(page, base)).toBeGreaterThan(computer + 5);
   // Unplugged with A4 down: no note-off will come, and A4 goes dark; F4 stays lit.
   await page.evaluate(() => window.__midi.unplug());
   await expect
-    .poll(() => litPixels(page, base), { timeout: 1500, intervals: [50] })
+    .poll(() => litPixels(page, base), { timeout: DARK_WITHIN, intervals: [50] })
     .toBeLessThanOrEqual(computer + 2);
   expect(await litPixels(page, base)).toBeGreaterThan(5);
   await page.keyboard.up('KeyF');
-  await expect.poll(() => litPixels(page, base), { timeout: 1000, intervals: [50] }).toBe(0);
+  await expect.poll(() => litPixels(page, base), { timeout: DARK_WITHIN, intervals: [50] }).toBe(0);
 });
