@@ -412,7 +412,8 @@ describe('sanitiseSvg', () => {
       fastSmall = Math.min(fastSmall, time(small));
       fastLarge = Math.min(fastLarge, time(large));
     }
-    // Four times the text: about four times the time, where a pass per layer takes sixteen.
-    expect(fastLarge / fastSmall).toBeLessThan(8);
+    // Four times the text: about four times the time, where a pass per layer takes sixteen. The
+    // limit sits between them with room for a busy machine (8.5 seen under load).
+    expect(fastLarge / fastSmall).toBeLessThan(10);
   });
 });

@@ -91,6 +91,8 @@ for (const language of ['en', 'de', 'fr']) {
   }) => {
     await page.addInitScript((lang) => {
       localStorage.setItem('opentiles:setting:app', JSON.stringify({ language: lang }));
+      // A rhythm chosen, so the Sight-reading page shows its Tempo row too (P5-05).
+      localStorage.setItem('opentiles:setting:drillPrefs', JSON.stringify({ rhythm: 2 }));
     }, language);
     await page.setViewportSize(SPLIT_VIEW_THIRD);
     for (const url of [
@@ -98,6 +100,7 @@ for (const language of ['en', 'de', 'fr']) {
       './#/library',
       './#/player',
       './#/drills',
+      './#/drills/sight-reading',
       './#/settings',
       './#/lab',
       './#/about',
@@ -105,6 +108,10 @@ for (const language of ['en', 'de', 'fr']) {
       await page.goto(url);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('lang', language);
+      // The saved rhythm has shown its Tempo row before the page is measured (P5-05).
+      if (url.endsWith('sight-reading')) {
+        await expect(page.getByRole('combobox', { name: 'Tempo', exact: true })).toBeVisible();
+      }
       const { pageWidth, viewportWidth } = await measure(page);
       expect(pageWidth, `${url} in ${language}`).toBeLessThanOrEqual(viewportWidth);
     }

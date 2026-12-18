@@ -1,12 +1,18 @@
 // Sight-reading drills in the app (P5-05, ADR 0015): the learner's remembered choices, a drill as
 // the practice screen loads it, and the speed readout. The generator itself is in
 // packages/practice (drills.ts).
-import { drillId, generateDrill, parseDrillId } from '@opentiles/practice';
-import type { DrillClef, DrillKind, DrillOptions } from '@opentiles/practice';
+import { DRILL_TEMPOS, drillId, generateDrill, parseDrillId } from '@opentiles/practice';
+import type {
+  DrillAccidentals,
+  DrillClef,
+  DrillKind,
+  DrillOptions,
+  DrillRhythm,
+} from '@opentiles/practice';
 import { parseMusicXml } from '@opentiles/song-model';
 import type { MusicXmlOptions, Song } from '@opentiles/song-model';
 import { getSetting, setSetting } from '../storage/db';
-import { pitchClassName, spellingFor } from '../lib/notes';
+import { spelledName } from '../lib/notes';
 import type { Route } from '../lib/router';
 import { t } from '../i18n';
 
@@ -21,6 +27,12 @@ export interface DrillPrefs {
   showKeys: boolean;
   /** Start the next drill as soon as one ends. */
   endless: boolean;
+  /** Notes outside the key (P5-05): none, a few or many. */
+  accidentals: DrillAccidentals;
+  /** 0: a quarter each, read at the learner's pace; 1–3: rhythms played along at a tempo. */
+  rhythm: DrillRhythm;
+  /** Quarter notes a minute for a rhythm drill. */
+  tempo: number;
 }
 
 export const DEFAULT_DRILL_PREFS: Readonly<DrillPrefs> = Object.freeze({
@@ -31,6 +43,9 @@ export const DEFAULT_DRILL_PREFS: Readonly<DrillPrefs> = Object.freeze({
   letters: false,
   showKeys: false,
   endless: false,
+  accidentals: 0,
+  rhythm: 0,
+  tempo: 60,
 });
 
 const DRILL_PREFS_KEY = 'drillPrefs';
@@ -53,6 +68,9 @@ export function normaliseDrillPrefs(value: unknown): DrillPrefs {
     letters: bool(v.letters, d.letters),
     showKeys: bool(v.showKeys, d.showKeys),
     endless: bool(v.endless, d.endless),
+    accidentals: v.accidentals === 1 || v.accidentals === 2 ? v.accidentals : 0,
+    rhythm: v.rhythm === 1 || v.rhythm === 2 || v.rhythm === 3 ? v.rhythm : 0,
+    tempo: typeof v.tempo === 'number' && DRILL_TEMPOS.includes(v.tempo) ? v.tempo : d.tempo,
   };
 }
 
@@ -84,6 +102,9 @@ export function drillRoute(prefs: DrillPrefs, seed = newSeed()): Route {
     kind: prefs.kind,
     bars: DRILL_BARS,
     seed,
+    accidentals: prefs.accidentals,
+    rhythm: prefs.rhythm,
+    tempo: prefs.tempo,
   };
   return { name: 'practice', source: 'drill', id: drillId(options) };
 }
@@ -122,11 +143,8 @@ export function loadDrill(
   domParser?: MusicXmlOptions['domParser'],
 ): LoadedDrill {
   const options = parseDrillId(id);
-  const spelling = spellingFor('key', options.fifths);
-  const drill = generateDrill(
-    options,
-    letters ? (pitch) => pitchClassName(pitch, spelling) : undefined,
-  );
+  // Each note named as it is written, its accidental included (D♯ stays D♯, not E♭).
+  const drill = generateDrill(options, letters ? (n) => spelledName(n.letter, n.alter) : undefined);
   return {
     options,
     song: {

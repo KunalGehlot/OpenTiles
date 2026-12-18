@@ -195,7 +195,13 @@ interface Loaded {
  * chord or scale drill also carries its chords or scales and their names.
  */
 type DrillInfo =
-  | { kind: 'sight'; guide: 'keys' | 'none'; prefs: DrillPrefs }
+  | {
+      kind: 'sight';
+      guide: 'keys' | 'none';
+      prefs: DrillPrefs;
+      /** A rhythm drill (its id says so) plays along at its tempo, after a count-in (P5-05). */
+      atTempo: boolean;
+    }
   | {
       kind: 'chords';
       guide: 'full' | 'keys' | 'none';
@@ -208,6 +214,14 @@ type DrillInfo =
       prefs: ScaleDrillPrefs;
       drill: LoadedScaleDrill;
     };
+
+/**
+ * Whether a drill plays along at a tempo, after a count-in: a chord or scale drill set to its
+ * tempo, and a sight-reading drill with a rhythm (P5-05); the others wait for each note.
+ */
+function drillAtTempo(drill: DrillInfo): boolean {
+  return drill.kind === 'sight' ? drill.atTempo : drill.prefs.pace === 'tempo';
+}
 
 /** The next drill with the same choices, or with those a finished round changed (the tempo ladder). */
 const nextDrill = (
@@ -309,7 +323,22 @@ export function Practice({
           subtitle: t('Sight-reading'),
           progressKey: `drill:${id}`,
           notation: { kind: 'musicxml', text: d.musicxml, transpose: 0 },
-          drill: { kind: 'sight', guide: drillPrefs.showKeys ? 'keys' : 'none', prefs: drillPrefs },
+          drill: {
+            kind: 'sight',
+            guide: drillPrefs.showKeys ? 'keys' : 'none',
+            // The next drill keeps this one's choices: a link may name others than those saved.
+            prefs: {
+              ...drillPrefs,
+              clef: d.options.clef,
+              fifths: d.options.fifths,
+              level: d.options.level,
+              kind: d.options.kind,
+              accidentals: d.options.accidentals,
+              rhythm: d.options.rhythm,
+              tempo: d.options.tempo,
+            },
+            atTempo: d.options.rhythm > 0,
+          },
         };
       }
       if (source === 'catalogue') {
@@ -405,13 +434,14 @@ function PracticeView({
   const scaleDrill = drill?.kind === 'scales' ? drill : null;
   const prefs = useMemo<PracticePrefs>(() => {
     if (!drill) return savedPrefs;
-    const atTempo = drill.kind !== 'sight' && drill.prefs.pace === 'tempo';
+    const atTempo = drillAtTempo(drill);
     return {
       ...savedPrefs,
       mode: atTempo ? 'play-along' : 'wait',
       hands: 'both',
       overview: false,
-      ...(drill.kind !== 'sight' ? { tempo: 1, accompany: false } : {}),
+      // At its own tempo: the learner's practice tempo for pieces does not scale it.
+      ...(drill.kind !== 'sight' || atTempo ? { tempo: 1, accompany: false } : {}),
     };
   }, [drill, savedPrefs]);
   // A chord drill's choices after this round (the tempo ladder may move), its progress before the
@@ -663,7 +693,7 @@ function PracticeView({
     );
     // A run the learner plays counts in and starts by itself (P6-20); a drill waits for its first
     // note. The count-in's opening waits while it could not be heard.
-    session.countIn = !drill || (drill.kind !== 'sight' && drill.prefs.pace === 'tempo');
+    session.countIn = !drill || drillAtTempo(drill);
     session.soundReady = () => audioStarted() || keyboardOut.current !== null || soundTried.current;
     session.soundHeld = soundPaused;
     // Start from the learner's last choices.
