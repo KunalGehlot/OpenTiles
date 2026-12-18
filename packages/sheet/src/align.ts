@@ -98,8 +98,8 @@ export interface Candidate {
 /**
  * Ways the written bars may have been played: with the repeats and jumps (both conventions of
  * where a repeat goes back to, and with or without repeats after a jump), as written (a MIDI file
- * exported without repeats), for a song read from a score the order its own measures came in, and
- * jumps the page does not show in readable text, inferred from how many measures the song has.
+ * exported without repeats), and, for a song read from a score, the order its own measures came
+ * in. Jumps the page does not show as text are inferred in `alignSong`, which has the notes.
  */
 export function playbackCandidates(
   bars: readonly SheetBar[],
@@ -129,11 +129,6 @@ export function playbackCandidates(
   const sources = measures.map((m) => m.sourceIndex);
   const fromScore = sources.some((s, i) => s !== i);
   if (fromScore && sources.every((s) => s >= 0 && s < bars.length)) add('source', sources);
-  if (measures.length > 0 && !fromScore) {
-    for (const c of inferredOrders(bars, marks, measures.length, out)) {
-      add('inferred', c.order, c.prior);
-    }
-  }
   return out;
 }
 
@@ -151,33 +146,88 @@ function spanOf(order: readonly number[], bars: readonly SheetBar[]) {
 
 // How far an order's length may be from the song's: a pickup, a final bar split in two.
 const LENGTH_SLACK = 2;
-// Most inferred orders kept, and of those the most aligned (each alignment is one pass over
-// measures × bars; the rest are ranked by a straight comparison first).
-const MAX_INFERRED = 2000;
-const MAX_ALIGNED = 24;
-/** The price of each mark an inferred order assumes (see `Candidate.prior`): a fifth of a measure. */
-const PRIOR = 0.2;
+// Inferred orders played out (the best by their estimate), and of those the most aligned.
+const MAX_PLAYED = 64;
+const MAX_ALIGNED = 6;
+/**
+ * The price of each mark an inferred order assumes (see `Candidate.prior`), in measures that do
+ * not match, so an order the page shows wins a tie.
+ */
+const PRIOR = 0.3;
+/**
+ * How closely the bars an inferred jump plays again must match their measures, on average: a
+ * real jump plays the same music again, while a stretch of bars that happens to look like some
+ * measures the sheet lacks does not match this well.
+ */
+const REPLAY_MISMATCH = 0.08;
+/** What a jump costs on top when the page shows no sign of it at all. */
+const UNSHOWN = 1;
+// Larger than this (measures × bars), the estimates go without the notes' comparison.
+const MAX_DIAGONAL_CELLS = 3_000_000;
 
 type Marks = Partial<RepeatMarks>;
+
+/** A jump shape to try: marks to add to the written ones (or to the plain ones), and its estimate. */
+interface Shape {
+  extra: [number, Marks][];
+  /** Added to the plain repeats, leaving out the jump marks the page shows (one may be wrong). */
+  plain: boolean;
+  assumed: number;
+  estimate: number;
+}
+
+/**
+ * How differently measures and bars match, summed along each diagonal (bar − measure fixed), so a
+ * stretch of measures read straight against a stretch of bars costs one subtraction.
+ */
+function diagonals(
+  notes: readonly number[],
+  heads: readonly (number | undefined)[],
+): (measure: number, bar: number, length: number) => number {
+  const m = notes.length;
+  const n = heads.length;
+  if (m === 0 || n === 0 || (m + n) * (m + 1) > MAX_DIAGONAL_CELLS) return () => 0;
+  const width = m + 1;
+  const sums = new Float64Array((m + n) * width);
+  for (let o = -(m - 1); o <= n - 1; o++) {
+    const row = (o + m - 1) * width;
+    for (let i = 0; i < m; i++) {
+      const h = heads[i + o];
+      sums[row + i + 1] = (sums[row + i] ?? 0) + (h === undefined ? 0 : mismatch(notes[i] ?? 0, h));
+    }
+  }
+  return (measure, bar, length) => {
+    const from = Math.max(0, measure);
+    const to = Math.min(m, measure + Math.max(0, length));
+    if (to <= from) return 0;
+    const o = bar - measure;
+    if (o < -(m - 1) || o > n - 1) return 0;
+    const row = (o + m - 1) * width;
+    return (sums[row + to] ?? 0) - (sums[row + from] ?? 0);
+  };
+}
 
 /**
  * Jumps the page does not show as text, inferred from the song (P5-14). The song is the played
  * order, so its length says how far a jump goes back and where it stops. When the page shows a
  * jump but not every mark it needs (the words are text, the segno an outlined glyph), the missing
- * marks are searched; when it shows none and no other order explains the song's length, the usual
- * shapes are tried: D.C. or D.S. al Fine from the last bar, D.C. or D.S. al Coda from a double
- * barline with the coda right after it. An order is estimated first (first pass up to the jump,
- * the stretch played again without its repeats, then the coda) and played out only when that
- * estimate is near the song's length.
+ * marks are searched; when no order explains the song's length, the usual shapes are tried too, on
+ * the plain repeats (a shown sign may be on the wrong bar): D.C. or D.S. al Fine from the last bar,
+ * D.C. or D.S. al Coda from a double barline with the coda right after it. Every shape is first
+ * estimated (the first pass up to the jump, the stretch played again, then the coda, read straight
+ * against the measures, and how far its length is from the song's); only the best are played out,
+ * and of those the nearest the song's length are returned.
  */
 function inferredOrders(
   bars: readonly SheetBar[],
   marks: readonly RepeatMarks[],
-  measureCount: number,
+  notes: readonly number[],
+  heads: readonly (number | undefined)[],
   known: readonly Candidate[],
 ): Candidate[] {
   const n = bars.length;
-  if (n === 0) return [];
+  const measureCount = notes.length;
+  if (n === 0 || measureCount === 0) return [];
   const fits = (order: readonly number[]) => {
     const { length, open } = spanOf(order, bars);
     return open
@@ -186,20 +236,29 @@ function inferredOrders(
   };
   const jumpAt = marks.findIndex((m) => m.jump);
   const jump = jumpAt >= 0 ? marks[jumpAt]?.jump : undefined;
-  if (!jump && known.some((c) => fits(c.order))) return [];
+  const explained = known.some((c) => fits(c.order));
+  if (!jump && explained) return [];
 
   // The first pass: the repeats without any jump, and how many measures it has played by each bar.
   const plain = marks.map(({ jump: _j, fine: _f, toCoda: _t, segno: _s, coda: _c, ...m }) => m);
   const first = playbackOrder(plain);
   const upTo: number[] = Array.from({ length: n }, () => 0);
   const from: number[] = Array.from({ length: n }, () => 0);
+  // The first pass read straight against the measures, measure by measure.
+  const cost = diagonals(notes, heads);
+  const firstCost = [0];
   let played = 0;
   for (const b of first) {
-    played += Math.max(1, restBars(bars[b]));
+    const w = Math.max(1, restBars(bars[b]));
+    for (let k = 0; k < w; k++) {
+      firstCost.push((firstCost.at(-1) ?? 0) + cost(played + k, b, 1));
+    }
+    played += w;
     if (!upTo[b]) upTo[b] = played;
   }
-  for (const b of first)
+  for (const b of first) {
     if (!from[b]) from[b] = played - (upTo[b] ?? 0) + Math.max(1, restBars(bars[b]));
+  }
   // The second time through: every bar once, of a run of endings only the last.
   const again = bars.map((bar, i) => {
     if (bar.ending === undefined) return Math.max(1, restBars(bar));
@@ -213,25 +272,62 @@ function inferredOrders(
   const sum = [0];
   for (let b = 0; b < n; b++) sum.push((sum[b] ?? 0) + (again[b] ?? 0));
   const span = (a: number, z: number) => (a > z ? 0 : (sum[z + 1] ?? 0) - (sum[a] ?? 0));
-  /** Near the song's length: the first pass to bar `d`, `a`…`z` again, and the coda from `c`. */
-  const near = (d: number, a: number, z: number, c?: number) =>
-    Math.abs((upTo[d] ?? 0) + span(a, z) + (c === undefined ? 0 : (from[c] ?? 0)) - measureCount) <=
-    LENGTH_SLACK + 1;
 
-  const found: Candidate[] = [];
-  const seen = new Set<string>();
-  const tryMarks = (extra: [number, Marks][], assumed: number) => {
-    const withExtra = marks.map((m) => ({ ...m }));
-    for (const [i, m] of extra) Object.assign(withExtra[i] ?? {}, m);
-    const order = playbackOrder(withExtra);
-    const key = order.join(',');
-    if (seen.has(key) || !fits(order)) return;
-    seen.add(key);
-    found.push({ name: 'inferred', order, prior: PRIOR * assumed });
+  // The best shapes so far, by estimate, at most MAX_PLAYED of them.
+  const shapes: Shape[] = [];
+  const keep = (shape: Shape) => {
+    if (shapes.length >= MAX_PLAYED && shape.estimate >= (shapes.at(-1)?.estimate ?? Infinity)) {
+      return;
+    }
+    let at = shapes.length;
+    while (at > 0 && (shapes[at - 1]?.estimate ?? 0) > shape.estimate) at -= 1;
+    shapes.splice(at, 0, shape);
+    if (shapes.length > MAX_PLAYED) shapes.pop();
   };
-  const ends = (b: number) => {
-    const end = bars[b]?.end;
-    return end === 'double' || end === 'final' || b === n - 1;
+  const near = LENGTH_SLACK + 1;
+  /**
+   * The bars `z` from `lo` to `hi` whose stretch `a`…`z` makes the song's length, give or take:
+   * the stretch's length only grows with `z`, so its ends are found by halving.
+   */
+  const stretchEnds = (a: number, lo: number, hi: number, wanted: number): [number, number] => {
+    const first = (below: number) => {
+      let l = lo;
+      let h = hi + 1;
+      while (l < h) {
+        const mid = (l + h) >> 1;
+        if (span(a, mid) < below) l = mid + 1;
+        else h = mid;
+      }
+      return l;
+    };
+    return [first(wanted - near), first(wanted + near + 1) - 1];
+  };
+  /** A shape whose jump leaves bar `d` for bars `a`…`z` and, for a coda, goes on from bar `c`. */
+  const consider = (
+    d: number,
+    a: number,
+    z: number,
+    c: number | undefined,
+    extra: [number, Marks][],
+    assumed: number,
+    onPlain: boolean,
+  ) => {
+    const pass = upTo[d] ?? 0;
+    const back = span(a, z);
+    const coda = c === undefined ? 0 : (from[c] ?? 0);
+    const gap = Math.abs(pass + back + coda - measureCount);
+    if (gap > near) return;
+    const read =
+      (firstCost[Math.min(pass, firstCost.length - 1)] ?? 0) +
+      cost(pass, a, z - a + 1) +
+      (c === undefined ? 0 : cost(pass + back, c, n - c));
+    keep({ extra, plain: onPlain, assumed, estimate: read + gap + PRIOR * assumed });
+  };
+  /** Every stretch end `z` in `lo`…`hi` near the song's length, for `consider`. */
+  const each = (a: number, lo: number, hi: number, wanted: number, f: (z: number) => void) => {
+    if (hi < lo) return;
+    const [from_, to] = stretchEnds(a, lo, hi, wanted);
+    for (let z = Math.max(lo, from_); z <= Math.min(hi, to); z++) f(z);
   };
 
   if (jump) {
@@ -243,17 +339,24 @@ function inferredOrders(
         : shown('segno') >= 0
           ? [shown('segno')]
           : Array.from({ length: jumpAt + 1 }, (_, i) => i);
+    const pass = upTo[jumpAt] ?? 0;
     for (const s of segnos) {
       const extra: [number, Marks][] =
         jump.to === 'segno' && shown('segno') < 0 ? [[s, { segno: true }]] : [];
       if (jump.until === 'fine') {
         const fine = shown('fine');
-        const fines = fine >= 0 ? [fine] : Array.from({ length: jumpAt - s }, (_, i) => s + i);
-        for (const f of fines) {
-          if (!near(jumpAt, s, f)) continue;
-          tryMarks(
-            fine >= 0 ? extra : [...extra, [f, { fine: true }]],
-            extra.length + (fine < 0 ? 1 : 0),
+        if (fine >= 0) consider(jumpAt, s, fine, undefined, extra, extra.length, false);
+        else {
+          each(s, s, jumpAt - 1, measureCount - pass, (f) =>
+            consider(
+              jumpAt,
+              s,
+              f,
+              undefined,
+              [...extra, [f, { fine: true }]],
+              extra.length + 1,
+              false,
+            ),
           );
         }
       } else if (jump.until === 'coda') {
@@ -261,59 +364,101 @@ function inferredOrders(
         const coda = shown('coda');
         const tos =
           to >= 0 ? [to] : Array.from({ length: Math.max(0, jumpAt - s) }, (_, i) => s + i);
-        const codas =
-          coda >= 0 ? [coda] : Array.from({ length: n - jumpAt - 1 }, (_, i) => jumpAt + 1 + i);
         for (const t of tos) {
-          for (const c of codas) {
-            if (!near(jumpAt, s, t, c)) continue;
-            const more: [number, Marks][] = [...extra];
-            if (to < 0) more.push([t, { toCoda: true }]);
-            if (coda < 0) more.push([c, { coda: true }]);
-            tryMarks(more, more.length);
+          const more: [number, Marks][] = to < 0 ? [...extra, [t, { toCoda: true }]] : [...extra];
+          if (coda >= 0) {
+            consider(jumpAt, s, t, coda, more, more.length, false);
+            continue;
+          }
+          // The coda's bars (from `c` to the end) shrink as `c` moves on: halve for the right one.
+          const wanted = measureCount - pass - span(s, t);
+          let l = jumpAt + 1;
+          let h = n;
+          while (l < h) {
+            const mid = (l + h) >> 1;
+            if ((from[mid] ?? 0) > wanted + near) l = mid + 1;
+            else h = mid;
+          }
+          for (let c = l; c < n && (from[c] ?? 0) >= wanted - near; c++) {
+            consider(jumpAt, s, t, c, [...more, [c, { coda: true }]], more.length + 1, false);
           }
         }
-      } else if (extra.length > 0 && near(jumpAt, s, n - 1)) {
-        tryMarks(extra, extra.length);
+      } else if (extra.length > 0) {
+        consider(jumpAt, s, n - 1, undefined, extra, extra.length, false);
       }
     }
-  } else {
-    // No jump is shown and no order explains the song: try the usual shapes.
+  }
+  // No order the page shows explains the song: try the usual shapes on the plain repeats. Only
+  // with head counts to go by; without them a guess is no better than the written order.
+  const counted = heads.some((h) => h !== undefined);
+  if (!explained && counted) {
     const last = n - 1;
+    const ends = (b: number) => {
+      const end = bars[b]?.end;
+      return end === 'double' || end === 'final' || b === last;
+    };
+    const doubles = bars.map((_, b) => b).filter((b) => b < last && ends(b));
     for (let s = 0; s <= last; s++) {
       const to: Marks['jump'] = s === 0 ? { to: 'start' } : { to: 'segno' };
       const segno: [number, Marks][] = s > 0 ? [[s, { segno: true }]] : [];
       // D.C. / D.S. al Fine from the last bar, and plain D.C. / D.S. to the end.
-      for (let f = s; f < last; f++) {
-        if (!near(last, s, f)) continue;
-        tryMarks(
+      each(s, s, last - 1, measureCount - (upTo[last] ?? 0), (f) =>
+        consider(
+          last,
+          s,
+          f,
+          undefined,
           [[last, { jump: { ...to, until: 'fine' } }], ...segno, [f, { fine: true }]],
-          segno.length + (ends(f) ? 2 : 3),
-        );
-      }
-      if (near(last, s, last)) tryMarks([[last, { jump: to }], ...segno], segno.length + 2);
+          segno.length + (ends(f) ? 2 : 3) + UNSHOWN,
+          true,
+        ),
+      );
+      consider(
+        last,
+        s,
+        last,
+        undefined,
+        [[last, { jump: to }], ...segno],
+        segno.length + 2 + UNSHOWN,
+        true,
+      );
       // al Coda from a double barline before the end, the coda right after it.
-      for (let d = s; d < last; d++) {
-        if (!ends(d)) continue;
-        for (let t = s; t < d; t++) {
-          if (!near(d, s, t, d + 1)) continue;
-          tryMarks(
+      for (const d of doubles) {
+        if (d < s) continue;
+        each(s, s, d - 1, measureCount - (upTo[d] ?? 0) - (from[d + 1] ?? 0), (t) =>
+          consider(
+            d,
+            s,
+            t,
+            d + 1,
             [
               [d, { jump: { ...to, until: 'coda' } }],
               ...segno,
               [t, { toCoda: true }],
               [d + 1, { coda: true }],
             ],
-            segno.length + 3,
-          );
-        }
+            segno.length + 3 + UNSHOWN,
+            true,
+          ),
+        );
       }
     }
   }
-  // The orders nearest the song's length, the fewest assumptions first.
-  const gap = (c: Candidate) => Math.abs(spanOf(c.order, bars).length - measureCount);
-  return found
-    .sort((a, b) => gap(a) - gap(b) || (a.prior ?? 0) - (b.prior ?? 0))
-    .slice(0, MAX_INFERRED);
+
+  // Play out the best estimates; keep those whose real order is near the song's length.
+  const found: Candidate[] = [];
+  const seen = new Set(known.map((c) => c.order.join(',')));
+  for (const shape of shapes) {
+    const withExtra = (shape.plain ? plain : marks).map((m) => ({ ...m }));
+    for (const [i, m] of shape.extra) Object.assign(withExtra[i] ?? {}, m);
+    const order = playbackOrder(withExtra);
+    const key = order.join(',');
+    if (seen.has(key) || !fits(order)) continue;
+    seen.add(key);
+    found.push({ name: 'inferred', order, prior: PRIOR * shape.assumed });
+    if (found.length >= MAX_ALIGNED) break;
+  }
+  return found;
 }
 
 // Costs of the alignment, in units of "one measure that does not match its bar at all".
@@ -462,28 +607,22 @@ export function alignSong(
   const total = notes.reduce((s, v) => s + v, 0);
   const heads = known >= 0.2 * total ? written : written.map(() => undefined);
   const rests = layout.bars.map((b) => (b.rest === undefined ? undefined : restBars(b)));
-  const all = playbackCandidates(layout.bars, song.measures);
-  // Inferred orders can be many: the ones whose bars, read straight along, best match the
-  // measures are aligned properly.
-  const straight = (c: Candidate) => {
-    let sum = 0;
-    const n = Math.min(c.order.length, notes.length);
-    for (let i = 0; i < n; i++) {
-      const h = heads[c.order[i] ?? -1];
-      if (h !== undefined) sum += mismatch(notes[i] ?? 0, h);
-    }
-    return (sum + (c.prior ?? 0)) / Math.max(1, notes.length);
-  };
-  const inferred = all
-    .filter((c) => c.name === 'inferred')
-    .map((c) => ({ c, rank: straight(c) }))
-    .sort((a, b) => a.rank - b.rank)
-    .slice(0, MAX_ALIGNED)
-    .map((x) => x.c);
+  const shown = playbackCandidates(layout.bars, song.measures);
+  // A song read from a score has its own order; only a MIDI file's needs jumps inferred.
+  const fromScore = song.measures.some((m, i) => m.sourceIndex !== i);
+  const inferred = fromScore
+    ? []
+    : inferredOrders(layout.bars, repeatMarks(layout.bars), notes, heads, shown);
   let best: SongAlignment | null = null;
   let bestCost = Infinity;
-  for (const candidate of [...all.filter((c) => c.name !== 'inferred'), ...inferred]) {
+  for (const candidate of [...shown, ...inferred]) {
     const result = alignOrder(candidate.order, heads, notes, rests);
+    if (
+      candidate.name === 'inferred' &&
+      !replaysClosely(result.barOfMeasure, heads, notes, rests)
+    ) {
+      continue;
+    }
     const cost =
       result.cost + (candidate.prior ?? 0) / Math.max(1, notes.length, candidate.order.length);
     if (!best || cost < bestCost - 1e-9) {
@@ -492,6 +631,31 @@ export function alignSong(
     }
   }
   return best ?? { barOfMeasure: notes.map(() => null), cost: 1, candidate: 'written' };
+}
+
+/**
+ * Whether the measures an alignment puts on a bar a second time (not a multi-bar rest's own bars)
+ * match that bar's heads within REPLAY_MISMATCH on average: the evidence an inferred jump needs.
+ */
+function replaysClosely(
+  barOfMeasure: readonly (number | null)[],
+  heads: readonly (number | undefined)[],
+  notes: readonly number[],
+  rests: readonly (number | undefined)[],
+): boolean {
+  const used = new Set<number>();
+  let sum = 0;
+  let count = 0;
+  barOfMeasure.forEach((bar, i) => {
+    if (bar === null) return;
+    const again = used.has(bar) && barOfMeasure[i - 1] !== bar;
+    used.add(bar);
+    const h = heads[bar];
+    if (!again || h === undefined || rests[bar] !== undefined) return;
+    sum += mismatch(notes[i] ?? 0, h);
+    count += 1;
+  });
+  return count === 0 || sum / count <= REPLAY_MISMATCH;
 }
 
 /** A new, unedited map for a layout and a song. */

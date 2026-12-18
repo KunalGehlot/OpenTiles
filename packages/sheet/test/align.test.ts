@@ -9,6 +9,7 @@ import {
   detectLayout,
   expectedHeads,
   playbackCandidates,
+  repeatMarks,
 } from '../src';
 import type { SheetBar, SheetBarline, SheetLayout } from '../src';
 import { scorePdf } from './fixtures';
@@ -275,6 +276,36 @@ describe('jumps and multi-bar rests (P5-14)', () => {
     expect(result.barOfMeasure).toEqual(order);
   });
 
+  it('does not take bars the sheet lacks for a jump', () => {
+    // 400 bars; the song has five more measures in the middle that are on no page (an edition
+    // without them). The written order absorbs them; no D.S. al Coda is guessed instead.
+    const counts = Array.from(
+      { length: 400 },
+      (_, i) => 2 + Math.floor((Math.abs(Math.sin(i * 3.917)) * 15731.71) % 11),
+    );
+    const bars: WrittenBar[] = counts.map((heads, i) => ({
+      heads,
+      ...(i % 8 === 7 ? { end: 'double' as const } : {}),
+    }));
+    const extra = [4, 9, 3, 7, 5];
+    const song = songOf([...counts.slice(0, 208), ...extra, ...counts.slice(208)]);
+    const result = alignSong(layoutOf(bars), song);
+    expect(result.candidate).not.toBe('inferred');
+    // Away from the five, every measure is on its bar (around them the written order spreads them).
+    const map = result.barOfMeasure;
+    expect(map.slice(0, 200)).toEqual(Array.from({ length: 200 }, (_, i) => i));
+    expect(map.slice(220)).toEqual(Array.from({ length: 185 }, (_, i) => 215 + i));
+  });
+
+  it('guesses no jump when the bars have no heads to compare', () => {
+    // A scan: no head counts. Six measures more than bars could be anything.
+    const bars: WrittenBar[] = Array.from({ length: 40 }, () => ({ heads: 0 }));
+    const layout = layoutOf(bars);
+    for (const bar of layout.bars) delete bar.heads;
+    const result = alignSong(layout, songOf(Array.from({ length: 46 }, () => 3)));
+    expect(result.candidate).not.toBe('inferred');
+  });
+
   it('puts every bar of a multi-bar rest on its one written bar', () => {
     const layout = layoutOf([
       { heads: H[0]! },
@@ -302,12 +333,80 @@ describe('jumps and multi-bar rests (P5-14)', () => {
     expect(map[9]).toBe(3);
   });
 
-  it('reads a damaged stored mark as no mark', () => {
+  // A map may come from a backup or another device: what is not a mark the reader writes is no mark.
+  it('takes no Fine from a damaged stored bar', () => {
+    // A real D.C. al Fine, and a "Fine" of the wrong kind on bar 1: the song plays to the end.
     const layout = layoutOf([
       { heads: H[0]! },
-      { heads: H[1]!, jump: { to: 'elsewhere' } as unknown as SheetBar['jump'] },
+      { heads: H[1]!, fine: 'yes' as unknown as boolean },
+      { heads: H[2]! },
+      { heads: H[3]!, jump: { to: 'start', until: 'fine' }, fine: true },
     ]);
-    expect(alignSong(layout, played([0, 1])).barOfMeasure).toEqual([0, 1]);
+    expect(repeatMarks(layout.bars)[1]?.fine).toBeUndefined();
+    expect(repeatMarks(layout.bars)[3]?.fine).toBe(true);
+  });
+
+  it('reads a damaged stored jump as no jump, and a damaged "until" as none', () => {
+    const layout = layoutOf([
+      { heads: H[0]! },
+      { heads: H[1]!, jump: { to: 'start', until: 'nowhere' } as unknown as SheetBar['jump'] },
+      { heads: H[2]!, jump: { to: 'elsewhere' } as unknown as SheetBar['jump'] },
+    ]);
+    const marks = repeatMarks(layout.bars);
+    expect(marks[1]?.jump).toEqual({ to: 'start' });
+    expect(marks[2]?.jump).toBeUndefined();
+  });
+
+  it('keeps the map whole when a stored rest is damaged', () => {
+    const layout = layoutOf([
+      { heads: H[0]! },
+      { heads: 0, rest: -3 },
+      { heads: 0, rest: 2.5 },
+      { heads: H[1]! },
+    ]);
+    // Taken as rests, the four empty measures would all go on bar 1 or 2.
+    expect(alignSong(layout, songOf([H[0]!, 0, 0, H[1]!])).barOfMeasure).toEqual([0, 1, 2, 3]);
+  });
+
+  it('keeps the search short in a long piece with many double barlines and no marks', () => {
+    // 300 bars, a double barline every eight, and a song 30 % longer than the bars: thousands of
+    // jump shapes fit roughly; only the best estimates are played out and aligned.
+    const counts = Array.from(
+      { length: 300 },
+      (_, i) => 2 + Math.floor((Math.abs(Math.sin(i * 7.1373)) * 24634.6345) % 11),
+    );
+    const bars: WrittenBar[] = counts.map((heads, i) => ({
+      heads,
+      ...(i % 8 === 7 ? { end: 'double' as const } : {}),
+    }));
+    const order = [
+      ...Array.from({ length: 300 }, (_, i) => i),
+      ...Array.from({ length: 90 }, (_, i) => i),
+    ];
+    const started = performance.now();
+    const result = alignSong(layoutOf(bars), songOf(order.map((b) => counts[b] ?? 0)));
+    expect(performance.now() - started).toBeLessThan(1500);
+    // A D.C. al Fine with the Fine at bar 90.
+    expect(result.barOfMeasure).toEqual(order);
+  });
+
+  it('stays quick with a double barline every four bars in a 600-bar piece', () => {
+    const counts = Array.from(
+      { length: 600 },
+      (_, i) => 2 + Math.floor((Math.abs(Math.sin(i * 12.9898)) * 43758.5453) % 11),
+    );
+    const bars: WrittenBar[] = counts.map((heads, i) => ({
+      heads,
+      ...(i % 4 === 3 ? { end: 'double' as const } : {}),
+    }));
+    const order = [
+      ...Array.from({ length: 600 }, (_, i) => i),
+      ...Array.from({ length: 180 }, (_, i) => i),
+    ];
+    const started = performance.now();
+    const result = alignSong(layoutOf(bars), songOf(order.map((b) => counts[b] ?? 0)));
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(result.barOfMeasure).toEqual(order);
   });
 
   it('infers jumps quickly in a long piece', () => {
