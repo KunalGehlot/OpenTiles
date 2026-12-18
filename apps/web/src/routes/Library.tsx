@@ -13,6 +13,9 @@ import { DEFAULT_SETTINGS } from '../lib/import-settings';
 import { href } from '../lib/router';
 import { matchesQuery } from '../catalogue/search';
 import { AddNotesButton } from '../library/AddNotesButton';
+import { CardCollections, CollectionFilter } from '../library/CollectionControls';
+import { collectionNames, collectionsOf } from '../library/collections';
+import { PreviewButton } from '../library/PiecePreview';
 import { listenInPlayer } from '../player/listen';
 import { ImportReview } from '../library/ImportReview';
 import { planImport } from '../library/pairing';
@@ -100,11 +103,17 @@ const ACCEPT = [...SUPPORTED_EXTENSIONS, ...AUDIO_EXTENSIONS, '.pdf', 'applicati
 export function Library() {
   const items = useLiveQuery(() => db.library.orderBy('addedAt').reverse().toArray(), []);
   const [query, setQuery] = useState('');
-  const visible = (items ?? []).filter((i) =>
-    matchesQuery(
-      { title: `${i.title} ${i.fileName} ${i.sheet?.fileName ?? ''}`, tags: i.tags },
-      query,
-    ),
+  // The collection shown (P5-08), or the whole library; kept here, never in the address.
+  const [shownCollection, setShownCollection] = useState<string | null>(null);
+  const collections = collectionNames(items ?? []);
+  const shown = collections.some((c) => c.name === shownCollection) ? shownCollection : null;
+  const visible = (items ?? []).filter(
+    (i) =>
+      (shown === null || collectionsOf(i).includes(shown)) &&
+      matchesQuery(
+        { title: `${i.title} ${i.fileName} ${i.sheet?.fileName ?? ''}`, tags: i.tags },
+        query,
+      ),
   );
   const [rightsConfirmed, setRightsConfirmed] = useState<boolean | null>(null);
   /** What to do once the learner confirms their rights: open the picker, or take dropped files. */
@@ -509,6 +518,7 @@ export function Library() {
           placeholder={t('Search by title, file name or tag')}
         />
       )}
+      <CollectionFilter names={collections} shown={shown} onShow={setShownCollection} />
       {items && items.length > 1 && query.trim() !== '' && visible.length === 0 && (
         <p className="muted" role="status">
           {t('No piece in your library matches “{query}”.', { query: query.trim() })}
@@ -530,6 +540,7 @@ export function Library() {
           <LibraryCard
             key={item.id}
             item={item}
+            collections={collections.map((c) => c.name)}
             error={cardError && cardError.id === item.id ? cardError.message : null}
             onChooseSheet={chooseSheet}
           />
@@ -541,10 +552,13 @@ export function Library() {
 
 function LibraryCard({
   item,
+  collections,
   error,
   onChooseSheet,
 }: {
   item: LibraryRow;
+  /** Every collection in the library. */
+  collections: string[];
   error: string | null;
   onChooseSheet: (id: number) => void;
 }) {
@@ -569,6 +583,11 @@ function LibraryCard({
           </span>
           {item.tags.length > 0 && (
             <span className="muted library-item__tags">{item.tags.join(' · ')}</span>
+          )}
+          {collectionsOf(item).length > 0 && (
+            <span className="muted library-item__collections">
+              {t('In {names}', { names: collectionsOf(item).join(' · ') })}
+            </span>
           )}
         </div>
       </div>
@@ -600,6 +619,8 @@ function LibraryCard({
             <UpdateNotesButton item={{ ...item, id }} />
           </>
         )}
+        <PreviewButton row={item} id={id} onListen={() => void listenInPlayer(`library:${id}`)} />
+        <CardCollections row={item} id={id} names={collections} />
         <button
           className="danger quiet"
           onClick={() => {
