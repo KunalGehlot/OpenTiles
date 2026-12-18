@@ -2,7 +2,7 @@
 // their notation program, say) or from its own kept file read again by today's importers, which
 // keep improving. The review starts from what the learner chose for the piece, since saving
 // replaces it; the store keeps the piece's id, date, tags, progress and sheet music.
-import type { Song } from '@opentiles/song-model';
+import type { Measure, Song } from '@opentiles/song-model';
 import { applySettings, trimFor } from '../lib/import-settings';
 import type { ImportSettings, LibraryItem, LibraryRow } from '../storage/db';
 import type { Pending } from './pending';
@@ -48,8 +48,29 @@ function barsAsPlayed(base: Song, settings: ImportSettings): number {
 }
 
 /**
+ * True when two runs of bars are the same bars: the same bars of the source, numbered and as long
+ * as before. Trimming keeps these (P1-07), so the stored song still shows which bars it kept.
+ */
+function sameBars(a: readonly Measure[], b: readonly Measure[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((m, i) => {
+      const o = b[i];
+      return (
+        o !== undefined &&
+        m.sourceIndex === o.sourceIndex &&
+        m.number === o.number &&
+        Math.abs(m.lengthBeats - o.lengthBeats) < 1e-6
+      );
+    })
+  );
+}
+
+/**
  * The review of an update: the file just read, with the piece's title and settings. The bars it
- * kept stay only when the new file has as many bars as the old one (`oldBars`, null when unknown).
+ * kept stay only when the new file has as many bars as the old one (`oldBars`, null when unknown)
+ * and they are still the bars the piece kept: an importer that now finds a pickup bar, say, moves
+ * every bar by one, and the same file read again then keeps other bars.
  */
 export function updatePending(
   fresh: Pending,
@@ -58,8 +79,13 @@ export function updatePending(
 ): { pending: Pending; target: UpdateTarget } {
   const { trim, ...rest } = item.settings;
   const bars = barsAsPlayed(fresh.base, rest);
+  const fits =
+    trim && oldBars === bars && trim.to < bars ? trimFor(trim.from, trim.to, bars) : undefined;
   const kept =
-    trim && oldBars === bars && trim.to < bars ? trimFor(trim.from, trim.to, bars) : null;
+    fits &&
+    sameBars(applySettings(fresh.base, { ...rest, trim: fits }).measures, item.song.measures)
+      ? fits
+      : undefined;
   return {
     pending: {
       ...fresh,

@@ -44,10 +44,6 @@ export function UpdateNotesButton({
   const dialog = useRef<HTMLDialogElement>(null);
   const again = canReadAgain(item);
 
-  useEffect(() => {
-    void getSetting('rightsConfirmed', false).then(setRightsConfirmed);
-  }, []);
-
   // A modal <dialog> sits above the library, and Escape closes it.
   useEffect(() => {
     const d = dialog.current;
@@ -103,7 +99,14 @@ export function UpdateNotesButton({
         className="quiet"
         aria-label={name}
         title={name}
-        onClick={() => setStep({ kind: 'choose' })}
+        onClick={() => {
+          setStep({ kind: 'choose' });
+          // Read when the dialog opens rather than by every card on the page; until it is known,
+          // "Choose a newer file…" asks for the confirmation, which is safe.
+          if (rightsConfirmed === null) {
+            void getSetting('rightsConfirmed', false).then(setRightsConfirmed);
+          }
+        }}
       >
         <RefreshCw /> {t('Update')}
       </button>

@@ -352,8 +352,9 @@ its progress, tags and sheet music stay, and so does its place in the library.
 - The **Check the import** step says which piece it updates and starts from that piece's title,
   tempo, transpose, swapped hands and hand split point, so you see the notes as you will practise
   them. **Update the piece** saves them.
-- The bars you chose to keep stay chosen if the new file has as many bars as the old one. If not,
-  every bar is kept and the check step says so; choose them again there.
+- The bars you chose to keep stay chosen if the new file has the same bars as the old one. If not
+  (a bar more or less, or bars read differently), every bar is kept and the check step says so;
+  choose them again there.
 - Sheet music stays with the piece. If you corrected its bars with **Adjust bars**, they are kept and
   matched to the new notes; otherwise OpenTiles finds the bars again the next time the piece opens.
 - Importing a file with the same name as a piece in your library (upper and lower case aside) asks

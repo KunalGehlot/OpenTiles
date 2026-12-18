@@ -174,6 +174,19 @@ describe('the review of an update', () => {
     expect(target.droppedTrim).toEqual(trim);
   });
 
+  it('drops them when the same file read again now has other bars there', async () => {
+    const trim = { from: 1, to: 1 };
+    const item = await stored('Study.mid', THREE_BARS, { transpose: 0, swapHands: false, trim });
+    // As an older importer stored it, before it found a pickup bar: the kept bar was numbered 3.
+    const [bar] = item.song.measures;
+    if (!bar) throw new Error('no bar kept');
+    const older = { ...item, song: { ...item.song, measures: [{ ...bar, number: '3' }] } };
+    const again = await readScoreBytes(item.fileName, item.bytes);
+    const { pending, target } = await prepareUpdate(again, older, true);
+    expect(pending.settings.trim).toBeUndefined();
+    expect(target.droppedTrim).toEqual(trim);
+  });
+
   it('drops them too when the old bar count cannot be known', async () => {
     const trim = { from: 1, to: 2 };
     const item = await stored('Study.mid', THREE_BARS, { transpose: 0, swapHands: false, trim });
