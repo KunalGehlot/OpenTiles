@@ -5,12 +5,16 @@
 // A//), broken rhythm (> < >> <<), rests (z x, whole-bar Z X), bar lines and repeats (| || |] [|
 // |: :| :: |1 :|2 [1 [2), chords ([CEG], with per-note lengths and ties), ties (-), tuplets ((3abc
 // and (p:q:r), several voices (V:), voice overlay (&), inline fields ([K:] [M:] [L:] [Q:] [V:]),
-// clef/octave/transpose voice options and fingering decorations (!1! … !5!). Grace notes, other
-// decorations, chord symbols, annotations, slurs and lyrics are skipped.
+// clef/octave/transpose voice options, fingering decorations (!1! … !5!) and dynamics decorations
+// (!p! … !ffff!, !sfz!, !fp!, and hairpins !crescendo(! … !crescendo)!, !<(! !<)!, !diminuendo(!
+// … !diminuendo)!, !>(! !>)!), which set each note's velocity (P5-13, ADR 0025). Grace notes,
+// other decorations, chord symbols, annotations, slurs and lyrics are skipped.
 //
 // Repeats go through the shared builder, so they are unrolled exactly like MusicXML repeats.
 import { assembleSong, parseEndingNumbers, rawMeasure } from './builder';
 import type { RawMeasure, RawNote, RawPart } from './builder';
+import { dynamicFromName } from './dynamics';
+import type { RawDynamic } from './dynamics';
 import { ImportError } from './errors';
 import { stepToMidi } from './pitch';
 import type { Hand, Song } from './types';
@@ -76,7 +80,12 @@ interface Voice {
   used?: boolean;
   /** Fingering decoration waiting for the next note. */
   fingering?: number;
+  /** Dynamics decorations waiting for the next note or rest, which is where they apply. */
+  dynamics: DynamicMark[];
 }
+
+/** A dynamics mark without its place: where it is written is the note it precedes. */
+type DynamicMark = Omit<RawDynamic, 'posBeats' | 'part' | 'staff'>;
 
 /** Header values every new voice starts from. */
 interface Defaults {
@@ -436,6 +445,7 @@ function newVoice(
     ties: new Map(),
     broken: 1,
     inEnding: false,
+    dynamics: [],
   };
   voices.set(id, voice);
   return voice;
@@ -616,13 +626,35 @@ function readNote(s: string, start: number): [ParsedNote, number] | undefined {
   ];
 }
 
-/** Index after a `!…!` or `+…+` decoration, and its fingering if it is one. */
-function readDecoration(s: string, start: number): [number | undefined, number] {
+/** Hairpin decorations (ABC 2.1 §4.14). A bare `!<!` or `!>!` is an accent, not a hairpin. */
+const HAIRPINS: Readonly<Record<string, DynamicMark>> = {
+  'crescendo(': { wedge: 'crescendo' },
+  '<(': { wedge: 'crescendo' },
+  'crescendo)': { wedge: 'stop' },
+  '<)': { wedge: 'stop' },
+  'diminuendo(': { wedge: 'diminuendo' },
+  '>(': { wedge: 'diminuendo' },
+  'diminuendo)': { wedge: 'stop' },
+  '>)': { wedge: 'stop' },
+};
+
+interface Decoration {
+  fingering?: number;
+  dynamic?: DynamicMark;
+  /** Index after the decoration. */
+  end: number;
+}
+
+/** Reads a `!…!` or `+…+` decoration: a fingering, a dynamics mark or hairpin, or nothing known. */
+function readDecoration(s: string, start: number): Decoration {
   const close = s.indexOf(s[start] as string, start + 1);
-  if (close < 0) return [undefined, start + 1];
+  if (close < 0) return { end: start + 1 };
   const name = s.slice(start + 1, close);
-  const finger = /^[1-5]$/.test(name) ? Number(name) : undefined;
-  return [finger, close + 1];
+  const end = close + 1;
+  if (/^[1-5]$/.test(name)) return { fingering: Number(name), end };
+  if (Object.hasOwn(HAIRPINS, name)) return { dynamic: HAIRPINS[name] as DynamicMark, end };
+  const dynamic = dynamicFromName(name);
+  return dynamic ? { dynamic, end } : { end };
 }
 
 /** Writes one note, chord or rest at the voice's position and advances it. */
@@ -638,6 +670,10 @@ function addEvent(tune: Tune, v: Voice, notes: ParsedNote[], restMult?: number):
   const dur = (first ? first.mult : (restMult ?? 1)) * v.unitBeats * factor;
   if (!(dur > 0)) return;
   const m = measureAt(tune, v.measure);
+  for (const mark of v.dynamics) {
+    (m.dynamics ??= []).push({ posBeats: v.pos, part: 0, staff: v.ordinal + 1, ...mark });
+  }
+  v.dynamics = [];
   const written: RawNote[] = [];
   const ties = new Map<string, number>();
   for (const n of notes) {
@@ -751,9 +787,10 @@ function musicLine(tune: Tune, line: string): void {
       }
       case '!':
       case '+': {
-        const [finger, next] = readDecoration(s, i);
-        if (finger !== undefined) v.fingering = finger;
-        i = next;
+        const decoration = readDecoration(s, i);
+        if (decoration.fingering !== undefined) v.fingering = decoration.fingering;
+        if (decoration.dynamic) v.dynamics.push(decoration.dynamic);
+        i = decoration.end;
         continue;
       }
       case '{': {
@@ -834,9 +871,10 @@ function chord(tune: Tune, s: string, start: number): number {
   while (i < s.length && s[i] !== ']') {
     const c = s[i] as string;
     if (c === '!' || c === '+') {
-      const [finger, next] = readDecoration(s, i);
-      if (finger !== undefined) fingering = finger;
-      i = next;
+      const decoration = readDecoration(s, i);
+      if (decoration.fingering !== undefined) fingering = decoration.fingering;
+      if (decoration.dynamic) v.dynamics.push(decoration.dynamic);
+      i = decoration.end;
       continue;
     }
     if (c === '"') {
