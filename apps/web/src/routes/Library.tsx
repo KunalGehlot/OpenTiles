@@ -145,6 +145,8 @@ export function Library() {
     (chip ?? piecesHeading.current)?.focus();
   });
   const [collectionError, setCollectionError] = useState<string | null>(null);
+  // A later change that the library stores clears the line.
+  useEffect(() => setCollectionError(null), [items]);
   const collectionFailed = () =>
     setCollectionError(t('The collection could not be changed on this device.'));
   const visible = (items ?? []).filter(
@@ -576,7 +578,13 @@ export function Library() {
         }}
         onDelete={(name) => {
           setCollectionError(null);
-          deleteCollection(name).then(() => setShownCollection(null), collectionFailed);
+          deleteCollection(name).then(
+            () => setShownCollection(null),
+            () => {
+              focusFilter.current = false;
+              collectionFailed();
+            },
+          );
         }}
         onMoveFocus={() => {
           focusFilter.current = true;
@@ -610,8 +618,8 @@ export function Library() {
             item={item}
             collections={collections.map((c) => c.name)}
             shownCollection={shown}
-            onMoveFocus={() => {
-              focusFilter.current = true;
+            onMoveFocus={(move) => {
+              focusFilter.current = move;
             }}
             onCollectionError={collectionFailed}
             error={cardError && cardError.id === item.id ? cardError.message : null}
@@ -637,7 +645,7 @@ function LibraryCard({
   collections: string[];
   /** The collection the page shows, or null. */
   shownCollection: string | null;
-  onMoveFocus: () => void;
+  onMoveFocus: (move: boolean) => void;
   onCollectionError: () => void;
   error: string | null;
   onChooseSheet: (id: number) => void;

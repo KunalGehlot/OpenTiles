@@ -145,6 +145,13 @@ test('pieces go into collections, which filter the library, are renamed and dele
   );
   // The form that had the focus is gone; the focus is on the collection under its new name.
   await expect(filter(page).getByRole('button', { name: /^Exam/ })).toBeFocused();
+  // A rename that changes only the letter case keeps the collection, its pieces and the focus.
+  await page.getByRole('button', { name: 'Rename collection' }).click();
+  await page.getByRole('textbox', { name: 'Collection name' }).fill('EXAM');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(filter(page).getByRole('button')).toHaveText(['All pieces', 'EXAM 1', 'Recital 2']);
+  await expect(filter(page).getByRole('button', { name: /^EXAM/ })).toBeFocused();
+  await expect(page.locator('.library-item')).toHaveCount(1);
   await expect(page.locator('.library-item')).toHaveCount(1);
 
   page.once('dialog', (d) => void d.accept());

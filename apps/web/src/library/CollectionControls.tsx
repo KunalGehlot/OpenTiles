@@ -55,7 +55,9 @@ export function CollectionFilter({
         </button>
         {names.map(({ name, count }) => (
           <button
-            key={name}
+            // By its key, so a rename that changes only the letter case keeps the button (and the
+            // focus on it).
+            key={collectionKey(name)}
             aria-pressed={shown !== null && sameCollection(shown, name)}
             onClick={() => {
               setRenaming(null);
@@ -160,8 +162,11 @@ export function CardCollections({
   names: string[];
   /** The collection the library shows, which this piece leaves the view with when taken out. */
   shown: string | null;
-  /** Asks for the focus to go to the filter row once the page has been drawn with the change. */
-  onMoveFocus: () => void;
+  /**
+   * Asks for the focus to go to the filter row once the page has been drawn with the change, or
+   * (false) takes the request back when nothing changed.
+   */
+  onMoveFocus: (move: boolean) => void;
   onError: () => void;
 }) {
   const mine = collectionsOf(row);
@@ -181,14 +186,18 @@ export function CardCollections({
   const set = (name: string, inside: boolean) => {
     setOptimistic({ base, checked: { ...overrides, [collectionKey(name)]: inside } });
     // Taken out of the collection shown, the card leaves the page with the focus in it.
-    if (!inside && shown !== null && sameCollection(shown, name)) onMoveFocus();
+    const leaves = !inside && shown !== null && sameCollection(shown, name);
+    if (leaves) onMoveFocus(true);
     const settle = async () => {
       const now = await db.library.get(id);
       const after = (now ? collectionsOf(now) : []).map(collectionKey).join('\u0000');
-      if (after === base) setOptimistic({ base, checked: {} });
+      if (after !== base) return;
+      setOptimistic({ base, checked: {} });
+      if (leaves) onMoveFocus(false);
     };
     void setInCollection(id, name, inside).then(settle, () => {
       setOptimistic({ base, checked: {} });
+      if (leaves) onMoveFocus(false);
       onError();
     });
   };
@@ -210,7 +219,7 @@ export function CardCollections({
         <fieldset className="collection-choices">
           <legend className="field__label">{t('In these collections')}</legend>
           {names.map((name) => (
-            <label key={name} className="check">
+            <label key={collectionKey(name)} className="check">
               <input
                 type="checkbox"
                 checked={
