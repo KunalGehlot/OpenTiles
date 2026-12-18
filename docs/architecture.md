@@ -307,7 +307,11 @@ Verovio engraves the text and `parseMusicXml` makes the `Song` from the same tex
 notes match. Drills show the page view, not the falling notes.
 `PracticeSession.guide` (`full`, `keys`, `none`) decides what the canvas shows: drills hide the
 falling notes and the keys to press unless the learner asks for the keys. Drills add practice time
-(`recordPracticeTime`) but no progress record.
+(`recordPracticeTime`) but no progress record. A drill can have notes outside the key and a rhythm
+(ADR 0028): the id adds `.<accidentals>.<rhythm>.<tempo>` only when one is used, accidentals are
+written by the bar's rules (they hold to the barline, a courtesy after it, a tie keeps its sound
+unwritten), and a drill with a rhythm opens in play-along mode at its written tempo after a
+count-in, judged by the play-along scorer.
 
 ## Chord drills (P7-01 to P7-11, ADR 0022)
 

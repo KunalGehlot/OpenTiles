@@ -53,7 +53,8 @@ they arrive.
 
 **Now**
 
-1. **P5-05** Sight-reading: accidentals beyond the key, then rhythm reading.
+1. **P5-09** Compact practice controls on short and ⅓-width windows (the tempo, the metronome and
+   the view switch move into Options there), so the score never needs the page to scroll.
 
 **Alongside** (built by a contributor)
 
@@ -64,16 +65,14 @@ they arrive.
 
 **Next**
 
-2. **P5-09** Compact practice controls on short and ⅓-width windows (the tempo, the metronome and
-   the view switch move into Options there), so the score never needs the page to scroll.
+2. **P5-08** Library preview before opening, and collections.
 
 **Later** (in this order unless the maintainer reorders it)
 
-3. **P5-08** Library preview before opening, and collections.
-4. **P4-19** A choice of audio output device for this device's piano (where the browser offers it).
-5. **P5-06** Free play with recording and listen-back (needs an ADR and the lawyer's answer, P2-18).
-6. **P3-03** Encrypted sync goes live (needs the open decisions below and EU storage).
-7. **P4-05** Teacher features, **P4-03** courses, **P4-01** optical music recognition.
+3. **P4-19** A choice of audio output device for this device's piano (where the browser offers it).
+4. **P5-06** Free play with recording and listen-back (needs an ADR and the lawyer's answer, P2-18).
+5. **P3-03** Encrypted sync goes live (needs the open decisions below and EU storage).
+6. **P4-05** Teacher features, **P4-03** courses, **P4-01** optical music recognition.
 
 **Waiting on the maintainer** (no code until they act or decide)
 
@@ -138,6 +137,7 @@ and the device; a failure becomes a task at the top of the queue.
 | v0.7.0: the Sheet view through a D.C. or D.S. and a multi-bar rest; the Score's 8va    | Both   | P5-14, P5-18    | open                                 |
 | v0.7.0: a MIDI piece's grace notes in the Score tab; MuseScore and ABC dynamics heard  | Both   | P5-13           | open                                 |
 | v0.7.0: Update a piece from a newer file and read it again; progress and PDF stay      | Both   | P5-13           | open                                 |
+| v0.8.0: a rhythm drill counted in and judged on time; accidentals drawn and asked for  | Both   | P5-05           | open                                 |
 | Frame time on an older iPad (falling notes, score, Player)                             | Both   | P4-11, P5-10    | open                                 |
 | The richer piano and the Player's room; stand mode                                     | Both   | P6-15, P6-17    | open                                 |
 | The Player over USB audio, and whether the microphone hears it                         | Safari | P6-13           | open                                 |
@@ -528,14 +528,20 @@ images, sounds or fonts, and credit the inspiration in [CREDITS.md](CREDITS.md).
       shift), so "as the key" names black keys as the score writes them, at ±6 semitones too. Since
       P5-19 (2026-10-23) a piece opens in the key it was last moved to; the shifts go into the
       backup, a library piece's keyed by when it was added and its file name, not its id.
-- [~] **P5-05** (APP, PRAC) Sight-reading drills (the "Speed" and "Infinite" ideas): random notes or
-  generated phrases on a staff, with clef, key signature, letters on/off and a speed readout. Works
-  with MIDI, microphone and the on-screen keyboard through the usual `NoteEvent` stream. Material is
-  generated in code, so it is CC0 by construction. Needs an ADR for the generator and the scoring.
-  Done: ADR 0015 (proposed); a "Sight-reading" page (clef, key, range, single notes or phrases, note
-  names under the notes, the key to press, endless); drills open in the practice screen with no
-  falling notes or lit keys, and end with notes a minute and the share right at the first try.
-  Left: the maintainer's decision on ADR 0015; rhythm reading and accidentals beyond the key.
+- [x] **P5-05** (APP, PRAC) Sight-reading drills (the "Speed" and "Infinite" ideas): random notes or
+      generated phrases on a staff, with clef, key signature, letters on/off and a speed readout. Works
+      with MIDI, microphone and the on-screen keyboard through the usual `NoteEvent` stream. Material is
+      generated in code, so it is CC0 by construction. Needs an ADR for the generator and the scoring.
+      Done: ADR 0015 (proposed); a "Sight-reading" page (clef, key, range, single notes or phrases, note
+      names under the notes, the key to press, endless); drills open in the practice screen with no
+      falling notes or lit keys, and end with notes a minute and the share right at the first try.
+      Accidentals beyond the key and rhythm reading done 2026-12-18 (ADR 0028): a few or many notes
+      outside the key (naturals, sharps in sharp keys, flats in flat keys, no E♯/B♯/C♭/F♭; chromatic
+      passing and neighbour notes in phrases), with accidentals that hold to the end of their bar,
+      courtesy accidentals after it and ties that keep their sound; three levels of rhythm (halves and
+      wholes, then eighths and dotted halves, then dotted quarters, syncopation, eighth rests and ties)
+      at 60, 80 or 100, played along after a count-in and judged on time; old drill links give the
+      same drills. Left: the maintainer's decision on ADRs 0015 and 0028.
 - [ ] **P5-06** (APP) Free play with recording and listen-back, using the existing sampler and the
       performance recorder. Saving the recording as a MIDI file for the user's own device needs an
       ADR first (guardrail 1: the only export is the encrypted backup; ADR 0010 limits WAV files to

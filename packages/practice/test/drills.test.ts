@@ -179,7 +179,9 @@ describe('notes outside the key (P5-05)', () => {
         const staff = /<staff>(\d)<\/staff>/.exec(note)?.[1];
         const alter = Number(/<alter>(-?\d)<\/alter>/.exec(note)?.[1] ?? 0);
         const line = `${staff}:${step}${octave}`;
-        const shown = /<accidental( cautionary="yes")?>(\w+)<\/accidental>/.exec(note);
+        const shown = /<accidental( cautionary="yes" parentheses="yes")?>(\w+)<\/accidental>/.exec(
+          note,
+        );
         if (shown?.[1]) courtesy += 1;
         if (note.includes('<tie type="stop"/>')) continue;
         const read = shown

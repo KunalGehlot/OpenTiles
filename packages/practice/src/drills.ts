@@ -392,7 +392,7 @@ function slotsOf(o: DrillOptions, rhythm: readonly Event[][] | null): Slot[] {
 /**
  * Accidentals, bar by bar: written where a note's alteration differs from what its line (staff
  * and step) has in the bar so far, the key's or an accidental before it, and as a courtesy on a
- * line's first note in the bar after one that changed it. A note held on by a tie keeps its
+ * line's first note in the bar after one that changed it, in brackets. A note held on by a tie keeps its
  * alteration unwritten and does not change its line.
  */
 function markAccidentals(written: Written[][][], fifths: number): void {
@@ -502,7 +502,7 @@ export function generateDrill(
     const tie = `${w.tieStop ? '<tie type="stop"/>' : ''}${w.tieStart ? '<tie type="start"/>' : ''}`;
     const tied = `${w.tieStop ? '<tied type="stop"/>' : ''}${w.tieStart ? '<tied type="start"/>' : ''}`;
     const accidental = w.accidental
-      ? `<accidental${w.accidental.cautionary ? ' cautionary="yes"' : ''}>${w.accidental.name}</accidental>`
+      ? `<accidental${w.accidental.cautionary ? ' cautionary="yes" parentheses="yes"' : ''}>${w.accidental.name}</accidental>`
       : '';
     const name_ =
       letters && !w.tieStop
