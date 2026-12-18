@@ -49,13 +49,13 @@ export function Popover({
       if (!p || !r) return;
       p.style.left = '';
       p.style.right = '';
-      p.style.maxHeight = '';
-      // The height from the layout, not the box drawn: the panel opens with a small transform.
+      // The height from the layout, not the box drawn (the panel opens with a small transform),
+      // and its contents' full height without lifting the cap, which would scroll it back to the
+      // top whenever it is placed again.
       const top = r.getBoundingClientRect().top + p.offsetTop;
       const room = window.innerHeight - EDGE - top;
-      if (top + p.offsetHeight > window.innerHeight - EDGE) {
-        p.style.maxHeight = `${Math.max(room, 96)}px`;
-      }
+      const full = p.scrollHeight + (p.offsetHeight - p.clientHeight);
+      p.style.maxHeight = full > room ? `${Math.max(room, 96)}px` : '';
       const box = p.getBoundingClientRect();
       const width = document.documentElement.clientWidth;
       const shift =

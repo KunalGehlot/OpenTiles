@@ -392,6 +392,38 @@ for (const language of ['en', 'de', 'fr']) {
   }
 }
 
+test('Options keeps its place inside while the screen changes under it (P5-09)', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('opentiles:setting:app', JSON.stringify({ largePrint: true }));
+  });
+  // A third of the width with Large print: the header is tall, so the panel is capped to end
+  // above the window's bottom (its own limit, not the stylesheet's) and scrolls inside.
+  await page.setViewportSize({ width: 320, height: 600 });
+  await page.goto('./#/practice/catalogue/ode-to-joy');
+  await expect(page.locator('canvas')).toBeVisible();
+  await page.getByRole('button', { name: 'Right', exact: true }).click();
+  await practiceReady(page);
+  await optionsButton(page).click();
+  const panel = page.locator('.popover__panel');
+  await expect(panel).toBeVisible();
+  await expect.poll(() => panel.evaluate((p) => p.style.maxHeight)).not.toBe('');
+  // The learner scrolls down to a lower setting.
+  const scrolled = await panel.evaluate((p) => {
+    p.scrollTop = p.scrollHeight;
+    return p.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+  // The window reports a resize and a note is played (E4, the first): the panel is placed again
+  // and the screen draws again, and the learner stays where they were in it.
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+  await page.keyboard.press('KeyD');
+  await expect(page.locator('.stats')).toContainText('Step 2/');
+  await expect(panel).toBeVisible();
+  expect(await panel.evaluate((p) => p.scrollTop)).toBe(scrolled);
+});
+
 test('practice survives rotation and resizing', async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
   await openPractice(page);
