@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { closeOptions, practiceControls } from './practice-helpers';
 
 // Score views (PLAN.md P1-15, P2-11, P1-24): Verovio draws the score, the cursor follows the
 // practice session and the hardest bars are marked after a run.
@@ -47,10 +48,12 @@ test('the Sheet tab shows a catalogue piece in engraved pages, fits a third of a
   await page.setViewportSize({ width: 320, height: 768 });
   await page.goto('./#/practice/catalogue/minuet-in-g');
   // One Sheet tab for the engraved pages and the learner's PDF (P5-17).
-  const view = page.getByRole('group', { name: 'View' });
+  // At a third of an iPad the view switch is in Options (P5-09).
+  const view = (await practiceControls(page)).getByRole('group', { name: 'View' });
   await expect(view.getByRole('button')).toHaveText(['Falling notes', 'Score', 'Sheet']);
   await view.getByRole('button', { name: 'Sheet' }).click();
   await expect(view.getByRole('button', { name: 'Sheet' })).toHaveAttribute('aria-pressed', 'true');
+  await closeOptions(page);
   await expect(page.getByRole('region', { name: 'Score, page view' })).toBeVisible();
   await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
   const pager = page.locator('.ot-score-pager');
