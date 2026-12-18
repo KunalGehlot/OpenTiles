@@ -421,7 +421,12 @@ test.describe('at ⅓ iPad width with a finger', () => {
       await page.locator('.import-box button.primary').click();
       await (await chooser).setFiles(midi('Tap Study.mid', TWO_BARS));
       const review = page.locator('.panel', { has: page.getByRole('radiogroup') });
-      await expect(review.getByRole('radio', { name: names.choice })).toBeChecked();
+      // Adding a new piece is chosen first; the update is the learner's choice.
+      const choice = review.getByRole('radio', { name: names.choice });
+      await expect(choice).not.toBeChecked();
+      expect(await smallControls(review)).toEqual([]);
+      await choice.check();
+      await expect(choice).toBeChecked();
       expect(await smallControls(review)).toEqual([]);
       expect(await sideways(page.locator('main'))).toBeLessThanOrEqual(0);
     });
