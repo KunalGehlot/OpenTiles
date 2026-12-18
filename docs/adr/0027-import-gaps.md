@@ -35,8 +35,9 @@ a rest's number in plain or SMuFL digits. A jump, Fine or To Coda goes on the ba
 written over, a segno, coda sign or "Coda" title on the bar it starts. A bar with no notes whose
 every staff has a thick bar on its middle line is a multi-bar rest (`SheetBar.rest`: its number, or
 0 when the number is an outline). The song model's `playbackOrder` takes optional jump marks (each
-jump once, after any repeat on its bar; Fine and To Coda only after a jump that names them; no
-repeats and only the last ending after a jump unless asked), and only the sheet sets them: the
+jump once, after any repeat on its bar; Fine and To Coda only after a jump that names them; after
+the jump no repeats and only the last ending, unless asked, until the To Coda: the coda is new music
+and plays its repeats), and only the sheet sets them: the
 score importers still warn and play straight through, so no stored or catalogue song changes. The
 alignment adds the jump orders with and without repeats after the jump, a move that puts a rest's
 bars on its one written bar, and, where the words are outlines, jumps inferred from the song: the
@@ -61,8 +62,12 @@ come from a backup or another device.
 
 **Grace notes stay notes and are printed as grace notes.** The MIDI importer marks a note
 `grace: true` (a new optional `SongNote` field) when, in a file read as notated, a run of notes of
-a sixth of a beat or less runs straight into a main note that starts on no division as coarse as a
-16th, the run starts on a coarser division than the main note and the main note ends on one. The
+a sixth of a beat or less runs straight into a main note that starts on no division of the beat
+(the grace notes' moment pushes it off the grid), while the run starts on a division and the main
+note ends near one; longer notes struck with the run in the same hand are held through it. A main
+note written on a division (a 32nd, a sextuplet, a Scotch snap) is never taken for one. This was
+checked on MuseScore 3.2.3's exports only; another program that writes grace notes another way may
+have none found. The
 notes keep the time they are played at, so practice and scoring do not change; the writer prints
 the run before its main note (one note slashed, several as sixteenths) and writes the main note from
 the run's start. An appoggiatura takes half its main note and sounds like two written notes, so it

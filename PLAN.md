@@ -643,7 +643,7 @@ images, sounds or fonts, and credit the inspiration in [CREDITS.md](CREDITS.md).
   (2026-10-17: Für Elise, complete, asks for 373 of 902), and Verovio runs in a worker of its own
   (opening a long score held the page for 0.4–0.6 s on a fast Mac, now under 0.1 s). Done
   2026-12-18 (ADR 0027): grace notes from notation software's MIDI files (played on the beat, the
-  main note pushed back) are marked `grace` and printed as grace notes, the main note written from
+  main note pushed off the grid; checked on MuseScore 3.2.3's exports) are marked `grace` and printed as grace notes, the main note written from
   where they start; a library piece can be updated from a newer file or its kept file read again,
   keeping its id, progress, tags, PDF and key shift (the kept bars only while they are the same
   bars), also offered when an imported file has the name of a piece; MuseScore and ABC files'
