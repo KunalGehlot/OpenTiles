@@ -222,6 +222,93 @@ test('a MIDI import gets a score written from its notes, with a cursor and note 
   await expect(page.locator('g.note.ot-wrong')).toHaveCount(1);
 });
 
+/** A two-track MIDI file from note ticks at 480 a beat: [on, off, pitch] per note. */
+function tickMidi(tracks: [on: number, off: number, pitch: number][][]): Buffer {
+  const varlen = (v: number) => {
+    const out = [v & 0x7f];
+    while ((v >>= 7) > 0) out.unshift((v & 0x7f) | 0x80);
+    return out;
+  };
+  const track = (notes: [number, number, number][]) => {
+    const events: [number, number[]][] = notes.flatMap(([on, off, pitch]): [number, number[]][] => [
+      [on, [0x90, pitch, 80]],
+      [off, [0x80, pitch, 0]],
+    ]);
+    events.sort((a, b) => a[0] - b[0] || (a[1][0] ?? 0) - (b[1][0] ?? 0));
+    const bytes: number[] = [];
+    let last = 0;
+    for (const [tick, data] of events) {
+      bytes.push(...varlen(tick - last), ...data);
+      last = tick;
+    }
+    bytes.push(0, 0xff, 0x2f, 0);
+    return [0x4d, 0x54, 0x72, 0x6b, 0, 0, bytes.length >> 8, bytes.length & 0xff, ...bytes];
+  };
+  return Buffer.from([
+    ...[0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, tracks.length, 0x01, 0xe0],
+    ...tracks.flatMap(track),
+  ]);
+}
+
+test('a MIDI file’s grace note is drawn as one, linked to its note (P5-13)', async ({ page }) => {
+  // As MuseScore exports an acciaccatura: E4 on beat 2 for a moment, D4 after it, off the grid.
+  const upper: [number, number, number][] = [
+    [0, 479, 60],
+    [480, 541, 64],
+    [542, 958, 62],
+    [960, 1439, 64],
+    [1440, 1919, 65],
+    [1920, 2399, 67],
+    [2400, 2879, 65],
+    [2880, 3359, 64],
+    [3360, 3839, 62],
+  ];
+  const lower: [number, number, number][] = [
+    [0, 1919, 48],
+    [1920, 3839, 43],
+  ];
+  await page.goto('./#/library');
+  await page.getByRole('button', { name: 'Import a file…' }).click();
+  await page.getByRole('checkbox').check();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await (
+    await chooser
+  ).setFiles({ name: 'grace.mid', mimeType: 'audio/midi', buffer: tickMidi([upper, lower]) });
+  await page.getByRole('button', { name: 'Save to my library' }).click();
+  await expect(page).toHaveURL(/#\/practice\/library\//);
+  await page.getByRole('button', { name: 'Right', exact: true }).click();
+  const view = page.getByRole('group', { name: 'View' });
+  await expect(view.getByRole('button', { name: 'Score' })).toBeEnabled();
+  await view.getByRole('button', { name: 'Score' }).click();
+  await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
+  // Every note has its glyph, the grace note included, and it is drawn as a grace note.
+  await expect(page.locator('[data-testid="score-strip"] g.note')).toHaveCount(11);
+  await expect(page.getByText('could not be matched')).toHaveCount(0);
+  // The grace note (bar 1's second note element) is drawn small, next to the full-size C4.
+  const headHeight = (id: string) =>
+    page.evaluate((prefix) => {
+      const note = [...document.querySelectorAll('[data-testid="score-strip"] g.note')].find((g) =>
+        g.id.startsWith(prefix),
+      );
+      const head = note?.querySelector('.notehead') ?? note;
+      return head ? (head as SVGGraphicsElement).getBoundingClientRect().height : 0;
+    }, id);
+  const full = await headHeight('p0-m0-n0');
+  expect(full).toBeGreaterThan(0);
+  expect(await headHeight('p0-m0-n1')).toBeLessThan(full * 0.9);
+  // Wait mode asks for C4, then the grace note E4, then D4.
+  const stats = page.locator('.stats');
+  await page.keyboard.press('KeyA'); // C4
+  await expect(stats).toContainText('Step 2/');
+  await expect(page.locator('g.note.ot-expected')).toHaveCount(1);
+  await page.keyboard.press('KeyD'); // E4, the grace note
+  await expect(stats).toContainText('Step 3/');
+  await page.keyboard.press('KeyS'); // D4
+  await expect(stats).toContainText('Step 4/');
+  await expect(page.locator('g.note.ot-correct')).toHaveCount(3);
+});
+
 test('the scrolling score keeps the play bar in the middle, shows no scroll bar and can be dragged', async ({
   page,
 }) => {

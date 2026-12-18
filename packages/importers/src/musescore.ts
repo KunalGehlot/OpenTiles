@@ -8,7 +8,8 @@
 // (`Spanner type="Tie"` and 2.x `Tie`/`endSpanner`), repeats (`startRepeat`/`endRepeat`) and
 // voltas, and dynamics: `Dynamic` marks (MuseScore's own playback `velocity` for a plain level),
 // hairpins (`Spanner type="HairPin"`, and 2.x `HairPin`/`endSpanner`) and "cresc."/"dim." staff
-// text, which set each note's velocity (P5-13, ADR 0025). A two-staff part (piano) gives the hands by staff. Everything runs on the device.
+// text, which set each note's velocity (P5-13, ADR 0025). A two-staff part (piano) gives the hands
+// by staff. Everything runs on the device.
 import {
   ImportError,
   assembleSong,
