@@ -152,6 +152,48 @@ test('practice is usable at ⅓ iPad width', async ({ page }) => {
   await tapExpectedKey(page);
 });
 
+for (const language of ['en', 'de', 'fr']) {
+  // The practice bars' labels are longest in German and French (P2-14); the test above finds the
+  // controls by their English names, this one checks every button the bars show.
+  test(`the practice bars fit a ⅓-width iPad window (${language})`, async ({ page }) => {
+    await page.addInitScript((lang) => {
+      localStorage.setItem('opentiles:setting:app', JSON.stringify({ language: lang }));
+    }, language);
+    await page.setViewportSize(SPLIT_VIEW_THIRD);
+    await page.goto('./#/practice/catalogue/ode-to-joy');
+    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    await expect
+      .poll(async () => {
+        const { canvasBottom, viewportHeight } = await measure(page);
+        return Math.abs(canvasBottom - viewportHeight);
+      })
+      .toBeLessThan(2);
+    const layout = await measure(page);
+    expect(layout.pageWidth).toBeLessThanOrEqual(layout.viewportWidth);
+    expect(layout.canvasHeight).toBeGreaterThan(layout.viewportHeight * 0.5);
+    const buttons = await page.getByRole('button').evaluateAll((els) =>
+      els
+        .filter(
+          (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden',
+        )
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            name: el.getAttribute('aria-label') ?? el.textContent ?? '',
+            left: r.left,
+            right: r.right,
+          };
+        }),
+    );
+    expect(buttons.length).toBeGreaterThan(8);
+    for (const b of buttons) {
+      expect(b.left, b.name).toBeGreaterThanOrEqual(0);
+      expect(b.right, b.name).toBeLessThanOrEqual(layout.viewportWidth);
+    }
+  });
+}
+
 test('practice survives rotation and resizing', async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
   await openPractice(page);
