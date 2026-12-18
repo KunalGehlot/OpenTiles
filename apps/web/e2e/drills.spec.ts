@@ -104,6 +104,37 @@ test('a grand-staff drill draws both staves and links their notes', async ({ pag
   await expect(page.locator('g.note.ot-expected')).toHaveCount(1);
 });
 
+test('a grand-staff rhythm drill with ties and accidentals draws and links every note (P5-05)', async ({
+  page,
+}) => {
+  // Two bars of phrases on both staves, the top rhythm level (dotted notes, ties) at 80, a few
+  // notes outside the key: a seed whose bars hold a tie and an accidental.
+  const id = (seed: number) => `both.0.2.phrases.2.${seed}.1.3.80`;
+  const seed = Array.from({ length: 300 }, (_, i) => i + 1).find((s) => {
+    const xml = generateDrill(parseDrillId(id(s))).musicxml;
+    return xml.includes('<tie type="start"/>') && xml.includes('<accidental');
+  });
+  if (!seed) throw new Error('no such drill');
+  const xml = generateDrill(parseDrillId(id(seed))).musicxml;
+  // Every drawn note: a struck one or the held-on half of a tie, never a rest.
+  const drawn = xml
+    .split('<note>')
+    .slice(1)
+    .filter((n) => n.includes('<pitch>')).length;
+  await page.goto(`./#/practice/drill/${id(seed)}`);
+  await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
+  await expect(
+    page.locator('[data-testid="score-strip"] g.measure').first().locator('g.staff'),
+  ).toHaveCount(2);
+  await expect(page.locator('[data-testid="score-strip"] g.note')).toHaveCount(drawn);
+  await expect(page.locator('[data-testid="score-strip"] g.accid').first()).toBeAttached();
+  await expect(page.getByText('could not be matched')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Play along' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
 test('a rhythm drill is chosen with its tempo and plays along after a count-in (P5-05)', async ({
   page,
 }) => {

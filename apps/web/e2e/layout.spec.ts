@@ -108,6 +108,10 @@ for (const language of ['en', 'de', 'fr']) {
       await page.goto(url);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('lang', language);
+      // The saved rhythm has shown its Tempo row before the page is measured (P5-05).
+      if (url.endsWith('sight-reading')) {
+        await expect(page.getByRole('combobox', { name: 'Tempo', exact: true })).toBeVisible();
+      }
       const { pageWidth, viewportWidth } = await measure(page);
       expect(pageWidth, `${url} in ${language}`).toBeLessThanOrEqual(viewportWidth);
     }
