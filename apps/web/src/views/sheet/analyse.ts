@@ -11,6 +11,7 @@ import {
   printedHeads,
   readNotation,
   scoreHints,
+  textsFromTextContent,
 } from '@opentiles/sheet';
 import type { PageDrawing, PageResult, SheetLayout, SheetMap } from '@opentiles/sheet';
 import type { Song } from '@opentiles/song-model';
@@ -84,6 +85,13 @@ export async function findLayout(
       { width: viewport.width, height: viewport.height },
       pdfjs.OPS,
     );
+    // Its words and the signs written as text (D.C., Fine, segno, a rest's number; P5-14). A page
+    // whose text cannot be read is still analysed from its drawing.
+    try {
+      drawing.texts = textsFromTextContent(await page.getTextContent(), viewport.transform);
+    } catch {
+      drawing.texts = [];
+    }
     let result = detectPage(drawing, index, open);
     let source: 'vector' | 'raster' = 'vector';
     if (result.bars.length === 0 && drawing.scanned) {
