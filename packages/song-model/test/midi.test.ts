@@ -536,6 +536,44 @@ describe('grace notes from notation software (P5-13)', () => {
     ]);
   });
 
+  it('writes a grace note before its own main note, not before a note held from the beat', () => {
+    // G5 held for half a bar from beat 2; the grace B♭4 leads into E5, which starts after it.
+    const notes: [number, number, number][] = [
+      [72, 0, 479],
+      [79, 480, 1439],
+      [70, 480, 541],
+      [76, 542, 958],
+      [77, 960, 1439],
+      [76, 1440, 1919],
+      ...upper.filter(([, on]) => on >= 1920),
+    ];
+    const song = midiToSong(
+      midiFile(
+        [
+          midiTrack([
+            tempoEvent(0, 100),
+            timeSignatureEvent(0, 4, 4),
+            ...notes.flatMap(([p, on, off]) => [noteOn(on, p), noteOff(off, p)]),
+          ]),
+          midiTrack(lower.flatMap(([p, on, off]) => [noteOn(on, p), noteOff(off, p)])),
+        ],
+        ppq,
+      ),
+    );
+    expect(song.notes.filter((n) => n.grace && n.startBeat < 4).map((n) => n.pitch)).toEqual([70]);
+    const doc = domParser.parseFromString(songToMusicXml(song).xml, 'application/xml');
+    const bar1 = [...(doc.getElementsByTagName('measure')[0]?.getElementsByTagName('note') ?? [])];
+    const names = bar1.map(
+      (n) =>
+        `${n.getElementsByTagName('grace').length ? 'g' : ''}${n.getElementsByTagName('step')[0]?.textContent}${n.getElementsByTagName('octave')[0]?.textContent}`,
+    );
+    // The grace B♭ comes right before E5, and E5 is written on beat 2, a whole beat.
+    const at = names.indexOf('gB4');
+    expect(names[at + 1]).toBe('E5');
+    const e5 = bar1[at + 1];
+    expect(e5?.getElementsByTagName('duration')[0]?.textContent).toBe('96');
+  });
+
   it('writes a grace note’s accidental into the bar, so a later natural shows', () => {
     // An F♯ grace before G on beat 2, then F natural on beat 4 of the same bar.
     const notes: [number, number, number][] = [

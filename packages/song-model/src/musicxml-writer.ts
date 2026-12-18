@@ -1031,13 +1031,20 @@ function graceRuns(
       }
     }
     const runStart = toDivs(n.startBeat);
+    // The main note starts after the run (a note held from the run's start is not it), and of the
+    // notes near the run's end, the nearest.
     const mains = notes
       .map((m, j) => ({ m, j }))
       .filter(
         ({ m }) =>
-          m.grace !== true && staffOf(m) === staff && Math.abs(toDivs(m.startBeat) - end) <= near,
+          m.grace !== true &&
+          staffOf(m) === staff &&
+          toDivs(m.startBeat) > runStart &&
+          Math.abs(toDivs(m.startBeat) - end) <= near,
       );
-    const first = Math.min(...mains.map(({ m }) => toDivs(m.startBeat)));
+    const offs = mains.map(({ m }) => Math.abs(toDivs(m.startBeat) - end));
+    const nearest = mains[offs.indexOf(Math.min(...offs))];
+    const first = nearest ? toDivs(nearest.m.startBeat) : Infinity;
     const chord = mains.filter(({ m }) => toDivs(m.startBeat) === first);
     if (chord.length === 0 || barOf(first) !== barOf(runStart)) continue;
     for (const j of run) used.add(j);
