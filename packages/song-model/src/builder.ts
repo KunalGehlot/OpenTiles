@@ -56,6 +56,20 @@ export interface RepeatMarks {
   endingStop: boolean;
   /** A new section starts here (MuseScore section break): repeats go back no further. */
   sectionStart?: boolean;
+  /**
+   * D.C. (back to the start) or D.S. (back to the segno) after this measure, taken once (P5-14):
+   * then on to the end, or to the Fine, or to the To Coda and from there to the coda. Only the
+   * sheet-music reader sets these so far; the score importers leave them out and warn instead.
+   */
+  jump?: { to: 'start' | 'segno'; until?: 'fine' | 'coda' };
+  /** The segno sign at the start of this measure: where a D.S. goes back to. */
+  segno?: boolean;
+  /** The piece ends after this measure once a jump "al Fine" has been taken. */
+  fine?: boolean;
+  /** "To Coda": after this measure, once a jump "al Coda" has been taken, go to the coda. */
+  toCoda?: boolean;
+  /** The coda sign at the start of this measure: where "To Coda" goes. */
+  coda?: boolean;
 }
 
 export interface RawMeasure extends RepeatMarks {
@@ -134,6 +148,11 @@ export interface PlaybackOptions {
    * forward repeat, or to the start of the section.
    */
   repeatFrom?: 'afterPreviousRepeat' | 'lastForwardRepeat';
+  /**
+   * Whether repeats are played again after a D.C. or D.S. jump. By default (the usual reading,
+   * and MuseScore's) they are not, and of a set of endings only the last is played.
+   */
+  repeatsAfterJump?: boolean;
 }
 
 /**
@@ -142,6 +161,9 @@ export interface PlaybackOptions {
  * Every backward repeat keeps its own count, so a repeat inside a longer repeated section is not
  * played again on the second pass. Inside an ending, a backward repeat jumps once for each ending
  * number it carries (an ending "1, 2" repeats twice), or as often as its repeat count says.
+ *
+ * A D.C. or D.S. jump is taken once, after any repeat that ends on its measure; Fine and To Coda
+ * count only after a jump that names them.
  */
 export function playbackOrder(
   measures: readonly RepeatMarks[],
@@ -158,13 +180,26 @@ export function playbackOrder(
     if (m.endingStop) open = undefined;
   });
 
+  // The last ending number of each run of endings: the one played when repeats are not.
+  const lastEnding: (number | undefined)[] = [];
+  for (let start = 0; start < measures.length;) {
+    let end = start;
+    while (endings[end]) end += 1;
+    const last = Math.max(0, ...endings.slice(start, end).flatMap((e) => e ?? []));
+    for (let k = start; k < end; k++) lastEnding[k] = last;
+    start = Math.max(end, start + 1);
+  }
+
   const order: number[] = [];
   const jumps = measures.map(() => 0);
+  const taken = measures.map(() => false);
   const limit = measures.length * 16 + 16;
   let i = 0;
   let repeatStart = 0;
   let pass = 1;
   let jumped = false;
+  /** After a D.C. or D.S.: where it plays to, and whether repeats are skipped. */
+  let after: { until: 'fine' | 'coda' | undefined; plain: boolean } | null = null;
   while (i < measures.length && order.length < limit) {
     const m = measures[i];
     if (!m) break;
@@ -174,12 +209,13 @@ export function playbackOrder(
     }
     jumped = false;
     const inEnding = endings[i];
-    if (inEnding && !inEnding.includes(pass)) {
+    const wanted = after?.plain ? (lastEnding[i] ?? pass) : pass;
+    if (inEnding && !inEnding.includes(wanted)) {
       i += 1;
       continue;
     }
     order.push(i);
-    if (m.backwardRepeat) {
+    if (m.backwardRepeat && !after?.plain) {
       const allowed = Math.max(m.repeatTimes - 1, inEnding ? inEnding.length : 0);
       if ((jumps[i] ?? 0) < allowed) {
         jumps[i] = (jumps[i] ?? 0) + 1;
@@ -197,9 +233,46 @@ export function playbackOrder(
       pass = 1;
       repeatStart = i + 1;
     }
+    if (after?.until === 'fine' && m.fine) break;
+    if (after && after.until === 'coda' && m.toCoda) {
+      const coda = indexOfMark(measures, 'coda', i);
+      if (coda >= 0) {
+        after = { until: undefined, plain: after.plain };
+        i = coda;
+        continue;
+      }
+    }
+    if (m.jump && !taken[i]) {
+      const target = m.jump.to === 'start' ? 0 : indexOfMark(measures, 'segno', i, true);
+      if (target >= 0) {
+        taken[i] = true;
+        after = { until: m.jump.until, plain: !options.repeatsAfterJump };
+        if (options.repeatsAfterJump) jumps.fill(0);
+        repeatStart = target;
+        pass = 1;
+        i = target;
+        continue;
+      }
+    }
     i += 1;
   }
   return order;
+}
+
+/**
+ * The measure with a segno or coda sign that a jump from measure `from` goes to: a segno is the
+ * last one at or before it (D.S. goes back), a coda the first one after it; failing that, the
+ * first one anywhere, or -1.
+ */
+function indexOfMark(
+  measures: readonly RepeatMarks[],
+  mark: 'segno' | 'coda',
+  from: number,
+  before = false,
+): number {
+  const marked = measures.flatMap((m, k) => (m[mark] ? [k] : []));
+  const near = before ? marked.filter((k) => k <= from).at(-1) : marked.find((k) => k > from);
+  return near ?? marked[0] ?? -1;
 }
 
 interface Draft extends Omit<SongNote, 'id' | 'hand'> {
