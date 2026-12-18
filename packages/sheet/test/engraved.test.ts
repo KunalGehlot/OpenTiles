@@ -131,3 +131,48 @@ describe('a score written from the hints (P5-18)', () => {
     ).toEqual([[], [], [], ['1F'], [], [], [], []]);
   });
 });
+
+describe('a jump no mark shows, on an engraved sheet (P5-14)', () => {
+  // The score engraved with every glyph outlined (no text), and its song played as a D.C. al Fine
+  // would be: the eight bars, then the first three again. The heads are read from the drawing, not
+  // given, so the inferred jump must hold up against real head counts.
+  it('maps the measures played again onto the bars they come from', async () => {
+    const drawings = await drawingsOf(svgPdf(await engrave(musicXml(), 'Leipzig')));
+    let open = false;
+    const pages = drawings.map((d, i) => {
+      const r = detectPage(d, i, open);
+      open = r.openEnding;
+      return r;
+    });
+    const layout = layoutFromPages(
+      drawings.map((drawing, i) => ({ drawing, result: pages[i] as PageResult, source: 'vector' })),
+    );
+    const { song } = songOf();
+    const again = [0, 1, 2];
+    const extra = again.flatMap((b, k) =>
+      song.notes
+        .filter((n) => n.measureIndex === b)
+        .map((n) => ({
+          ...n,
+          id: `${n.id}-again`,
+          startBeat: n.startBeat + 32 + 4 * k - 4 * b,
+          measureIndex: 8 + k,
+        })),
+    );
+    const played = {
+      measures: [
+        ...song.measures,
+        ...again.map((_, k) => ({
+          index: 8 + k,
+          number: String(9 + k),
+          sourceIndex: 8 + k,
+          startBeat: 32 + 4 * k,
+          lengthBeats: 4,
+        })),
+      ],
+      notes: [...song.notes, ...extra],
+    };
+    const result = alignSong(layout, played);
+    expect(result.barOfMeasure).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2]);
+  });
+});
