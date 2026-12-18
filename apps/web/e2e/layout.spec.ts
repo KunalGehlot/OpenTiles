@@ -98,6 +98,7 @@ for (const language of ['en', 'de', 'fr']) {
       './#/library',
       './#/player',
       './#/drills',
+      './#/drills/sight-reading',
       './#/settings',
       './#/lab',
       './#/about',

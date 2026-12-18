@@ -949,6 +949,20 @@ export const fr: Readonly<Record<string, string>> = {
     'Les notes isolées sautent n’importe où ; les phrases avancent surtout par degrés conjoints, comme une mélodie.',
   'Single notes': 'Notes isolées',
   'Short phrases': 'Phrases courtes',
+  Accidentals: 'Altérations',
+  'Sharps, flats and naturals outside the key. Each one holds to the end of its bar.':
+    'Dièses, bémols et bécarres hors de la tonalité. Chacun vaut jusqu’à la fin de sa mesure.',
+  'Only the key’s': 'Seulement celles de la tonalité',
+  'A few': 'Quelques-unes',
+  Many: 'Beaucoup',
+  Rhythm: 'Rythme',
+  'Quarter notes are read at your own pace. Rhythms are played along at a tempo, after a count-in, and judged on time.':
+    'Les noires se lisent à ton allure. Les rythmes se jouent à un tempo donné, après un décompte, et c’est la précision du temps qui compte.',
+  'Quarter notes, at your pace': 'Noires, à ton allure',
+  'Halves and wholes': 'Blanches et rondes',
+  'With eighths': 'Avec des croches',
+  'With dotted notes and ties': 'Avec des notes pointées et des liaisons',
+  '{bpm} beats a minute': '{bpm} battements par minute',
   'Note names under the notes': 'Nom des notes sous les notes',
   'Written as Settings → How note names are written says.':
     'Écrits comme indiqué dans Réglages → Écriture des noms de notes.',

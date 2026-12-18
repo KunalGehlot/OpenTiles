@@ -14,6 +14,7 @@ import {
   saveDrillPrefs,
 } from '../practice/drill';
 import type { DrillPrefs } from '../practice/drill';
+import { DRILL_TEMPOS } from '@opentiles/practice';
 import { href } from '../lib/router';
 import type { DrillPage } from '../lib/router';
 import { BackToDrills, ChordDrills } from './ChordDrills';
@@ -128,6 +129,50 @@ function SightReading() {
             <option value="phrases">{t('Short phrases')}</option>
           </select>
         </Setting>
+        <Setting
+          label={t('Accidentals')}
+          hint={t(
+            'Sharps, flats and naturals outside the key. Each one holds to the end of its bar.',
+          )}
+        >
+          <select
+            value={p.accidentals}
+            onChange={(e) =>
+              set({ accidentals: Number(e.target.value) as DrillPrefs['accidentals'] })
+            }
+          >
+            <option value={0}>{t('Only the key’s')}</option>
+            <option value={1}>{t('A few')}</option>
+            <option value={2}>{t('Many')}</option>
+          </select>
+        </Setting>
+        <Setting
+          label={t('Rhythm')}
+          hint={t(
+            'Quarter notes are read at your own pace. Rhythms are played along at a tempo, after a count-in, and judged on time.',
+          )}
+        >
+          <select
+            value={p.rhythm}
+            onChange={(e) => set({ rhythm: Number(e.target.value) as DrillPrefs['rhythm'] })}
+          >
+            <option value={0}>{t('Quarter notes, at your pace')}</option>
+            <option value={1}>{t('Halves and wholes')}</option>
+            <option value={2}>{t('With eighths')}</option>
+            <option value={3}>{t('With dotted notes and ties')}</option>
+          </select>
+        </Setting>
+        {p.rhythm > 0 && (
+          <Setting label={t('Tempo')}>
+            <select value={p.tempo} onChange={(e) => set({ tempo: Number(e.target.value) })}>
+              {DRILL_TEMPOS.map((bpm) => (
+                <option key={bpm} value={bpm}>
+                  {t('{bpm} beats a minute', { bpm })}
+                </option>
+              ))}
+            </select>
+          </Setting>
+        )}
         <Toggle
           label={t('Note names under the notes')}
           description={t('Written as Settings → How note names are written says.')}

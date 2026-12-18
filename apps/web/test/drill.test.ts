@@ -57,6 +57,49 @@ describe('drills in the app', () => {
     expect(named.song.notes.map((n) => n.pitch)).toEqual(plain.song.notes.map((n) => n.pitch));
   });
 
+  it('remember accidentals, a rhythm and its tempo, and put them in the link (P5-05)', () => {
+    expect(DEFAULT_DRILL_PREFS).toMatchObject({ accidentals: 0, rhythm: 0, tempo: 60 });
+    expect(normaliseDrillPrefs({ accidentals: 2, rhythm: 3, tempo: 100 })).toMatchObject({
+      accidentals: 2,
+      rhythm: 3,
+      tempo: 100,
+    });
+    expect(normaliseDrillPrefs({ accidentals: 5, rhythm: -1, tempo: 75 })).toMatchObject({
+      accidentals: 0,
+      rhythm: 0,
+      tempo: 60,
+    });
+    const route = drillRoute({ ...DEFAULT_DRILL_PREFS, accidentals: 1, rhythm: 2, tempo: 80 }, 42);
+    expect(route).toEqual({
+      name: 'practice',
+      source: 'drill',
+      id: 'treble.0.1.notes.8.42.1.2.80',
+    });
+    expect(parseDrillId((route as { id: string }).id)).toMatchObject({
+      accidentals: 1,
+      rhythm: 2,
+      tempo: 80,
+    });
+    // Without them, the link is the one it always was.
+    expect(drillRoute(DEFAULT_DRILL_PREFS, 42)).toEqual({
+      name: 'practice',
+      source: 'drill',
+      id: 'treble.0.1.notes.8.42',
+    });
+  });
+
+  it('name a note outside the key as it is written', () => {
+    // Many accidentals in C major: every altered note is a sharp (no flats but E♭ and B♭).
+    const d = loadDrill('treble.0.2.notes.8.7.2.0.60', true, domParser);
+    const names = [...d.musicxml.matchAll(/<text>([^<]*)<\/text>/g)].map((m) => m[1] ?? '');
+    const altered = [...d.musicxml.matchAll(/<step>(\w)<\/step><alter>(-?1)<\/alter>/g)].map(
+      (m) => `${m[1]}${m[2] === '1' ? '♯' : '♭'}`,
+    );
+    expect(altered.length).toBeGreaterThan(3);
+    for (const name of altered) expect(names).toContain(name);
+    expect(names.some((n) => /^[CDFGA]♭$|^[EB]♯$/.test(n))).toBe(false);
+  });
+
   it('read speed as right notes a minute', () => {
     expect(notesPerMinute(30, 60)).toBe(30);
     expect(notesPerMinute(32, 75)).toBe(26);

@@ -103,3 +103,64 @@ test('a grand-staff drill draws both staves and links their notes', async ({ pag
   await expect(page.locator('[data-testid="score-strip"] g.note')).toHaveCount(8);
   await expect(page.locator('g.note.ot-expected')).toHaveCount(1);
 });
+
+test('a rhythm drill is chosen with its tempo and plays along after a count-in (P5-05)', async ({
+  page,
+}) => {
+  await page.goto('./#/drills/sight-reading');
+  const tempo = page.getByRole('combobox', { name: 'Tempo', exact: true });
+  await expect(tempo).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Rhythm' }).selectOption({ label: 'With eighths' });
+  await expect(tempo).toHaveValue('60');
+  await tempo.selectOption('100');
+  await page.getByRole('combobox', { name: 'Accidentals' }).selectOption({ label: 'A few' });
+  await expect(page.getByRole('link', { name: 'Start a drill' })).toHaveAttribute(
+    'href',
+    /drill\/treble\.0\.1\.notes\.8\.\d+\.1\.2\.100$/,
+  );
+  // One bar of halves, wholes and quarter rests at 100 beats a minute; nothing played.
+  await page.goto('./#/practice/drill/treble.0.1.notes.1.5.0.1.100');
+  await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Play along' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await practiceReady(page);
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  // Judged on time, not read at a pace: every note of the bar is missed.
+  const notes = generateDrill(parseDrillId('treble.0.1.notes.1.5.0.1.100')).notes.length;
+  await expect(page.locator('.summary')).toContainText(
+    `0 on time, 0 early, 0 late, ${notes} missed`,
+    {
+      timeout: 20_000,
+    },
+  );
+  await expect(page.getByTestId('drill-speed')).toHaveCount(0);
+});
+
+test('a note outside the key is drawn with its accidental and asked for as it sounds (P5-05)', async ({
+  page,
+}) => {
+  // A one-bar drill in C major around middle C whose first note is a sharp (C♯, D♯, F♯ or G♯).
+  const keyFor: Record<number, string> = { 61: 'KeyW', 63: 'KeyE', 66: 'KeyT', 68: 'KeyY' };
+  const seed = Array.from({ length: 200 }, (_, i) => i + 1).find(
+    (s) =>
+      keyFor[generateDrill(parseDrillId(`treble.0.1.notes.1.${s}.2.0.60`)).notes[0]?.pitch ?? 0],
+  );
+  if (!seed) throw new Error('no drill opens on a sharp');
+  const first = generateDrill(parseDrillId(`treble.0.1.notes.1.${seed}.2.0.60`)).notes[0];
+  await page.goto(`./#/practice/drill/treble.0.1.notes.1.${seed}.2.0.60`);
+  await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-testid="score-strip"] g.accid').first()).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Wait' })).toHaveAttribute('aria-pressed', 'true');
+  await practiceReady(page);
+  const stats = page.locator('.stats');
+  await expect(stats).toContainText('Step 1/');
+  // The white key below it is not the note; the black key is.
+  const white: Record<number, string> = { 61: 'KeyA', 63: 'KeyS', 66: 'KeyF', 68: 'KeyG' };
+  await page.keyboard.press(white[first?.pitch ?? 61] ?? 'KeyA');
+  await expect(stats).toContainText('Step 1/');
+  await page.keyboard.press(keyFor[first?.pitch ?? 61] ?? 'KeyW');
+  await expect(stats).toContainText('Step 2/');
+});
