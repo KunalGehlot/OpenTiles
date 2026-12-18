@@ -393,6 +393,12 @@ is done, if nothing has been played yet on that visit (a new score restarts the 
   transaction. The upgrade from version 1 moves the bytes one piece at a time. The backup format
   and the sync records are unchanged, and the sync signature is computed from the row, so nothing
   is uploaded again after the upgrade.
+- **Collections** (P5-08, ADR 0030, `library/collections.ts`). The learner's collections are a
+  list of names on each library row (`collections`, unindexed, absent when empty), like its tags:
+  they ride in the piece's encrypted backup record and its sync record, are joined on restore to a
+  piece already on the device, and go with a deleted piece. The Library page derives the list of
+  collections from its rows and keeps the one shown in its own state, not in the route. The card's
+  preview (`library/PiecePreview.tsx`) is built from the row's song and the progress record only.
 - **The Player's transport** (P6-05, `player/transport.ts`, `player/browser.ts`). One transport
   for the app, so the music goes on between pages; practice, drills and the Detector Lab stop it.
   It keeps time on the page's clock (`performance.now()`), which runs whether or not sound has
