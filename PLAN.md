@@ -1029,6 +1029,14 @@ Record the outcome as an ADR in `docs/adr/` and tick it here.
 
 ## Changelog
 
+- **2026-12-18** — v0.7.0, the import gaps (P5-14, P5-18, P5-13; ADR 0027). The learner's PDF
+  follows D.C. and D.S. jumps (al Fine, al Coda) and multi-bar rests: its words and signs are read
+  where they are text, and a jump is inferred from the song where they are outlines. The Score tab
+  of a MIDI piece with a PDF writes its octave signs and clef changes inside a bar; a MIDI file's
+  grace notes from notation software are printed as grace notes. A library piece can be updated from
+  a newer file or read again, keeping its progress, tags and sheet music. MuseScore and ABC files'
+  dynamics are heard. With them: French (#81) and the dependency updates (#88) below. P5-05 is Now
+  and P5-09 Next.
 - **2026-12-18** — From a contributor: French (#81, P2-14), with a no-break space fixed in the
   right and wrong counts, a unit test for French typography, the ⅓-width checks in French, the
   note-name choice and the computer keys named for French and German keyboards, and the iPad app's
