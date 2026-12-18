@@ -23,12 +23,12 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
-    "@simplewebauthn/server": "^14.1.0",
-    "hono": "^4.13.23",
-    "nodemailer": "^10.6.1"
+    "@simplewebauthn/server": "^14.2.0",
+    "hono": "^4.13.24",
+    "nodemailer": "^10.6.6"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@types/nodemailer": "^8.0.2",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
