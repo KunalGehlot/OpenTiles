@@ -288,8 +288,9 @@ function AboutFr() {
       <p>
         Pour signaler un morceau du catalogue que tu penses encore protégé, ouvre une issue sur la
         page GitHub du projet ou écris à l’adresse de signalement indiquée dans l’
-        <a href={href({ name: 'impressum', lang: 'en' })}>Impressum</a> (mentions légales)&nbsp;;
-        les morceaux sont retirés sous 48&nbsp;heures, le temps de vérifier la demande.
+        <a href={href({ name: 'impressum', lang: 'en' })}>Impressum</a> (mentions légales, en
+        anglais)&nbsp;; les morceaux sont retirés sous 48&nbsp;heures, le temps de vérifier la
+        demande.
       </p>
       <h2>Le son du piano</h2>
       <p>

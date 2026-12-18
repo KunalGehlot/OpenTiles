@@ -158,5 +158,5 @@ docs and on the About page.
   that may behave differently on an iPad is added to the
   [iPad device checklist](../PLAN.md#ipad-device-checklist); a device check never blocks merging.
 - PLAN.md and any affected docs are updated.
-- User-facing text is plain, British English, and German strings are added once i18n exists
-  (P2-14).
+- User-facing text is plain, British English, with its German and French entries (P2-14; the
+  i18n unit test fails on a missing one).
