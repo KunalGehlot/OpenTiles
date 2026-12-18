@@ -341,6 +341,28 @@ notes come from the MIDI file, and the PDF is kept as the sheet music you read.
 - PDFs up to 60 MB are accepted. Like the rest of your library they stay on this device and go only
   into your own encrypted backup.
 
+### Updating a piece
+
+Corrected a MIDI file in your notation program, or want a piece read again now that OpenTiles reads
+more from files (pedals, written rhythm)? Update the piece instead of importing it a second time:
+its progress, tags and sheet music stay, and so does its place in the library.
+
+- Press **Update** on the piece's card, then **Read the kept file again** (OpenTiles keeps the file
+  you imported) or **Choose a newer file…** for a newer MIDI or score file of the piece.
+- The **Check the import** step says which piece it updates and starts from that piece's title,
+  tempo, transpose, swapped hands and hand split point, so you see the notes as you will practise
+  them. **Update the piece** saves them.
+- The bars you chose to keep stay chosen if the new file has as many bars as the old one. If not,
+  every bar is kept and the check step says so; choose them again there.
+- Sheet music stays with the piece. If you corrected its bars with **Adjust bars**, they are kept and
+  matched to the new notes; otherwise OpenTiles finds the bars again the next time the piece opens.
+- Importing a file with the same name as a piece in your library (upper and lower case aside) asks
+  whether to **Update that piece** or **Add as a new piece**. Updating is chosen first; adding a new
+  piece starts from the file, as any import does. A PDF picked together with the file replaces the
+  piece's sheet music. If two or more pieces have that name, the file is added as a new piece.
+- A recording can't be read again on its card; choose a newer file for it, or import the recording
+  again.
+
 ## Settings
 
 Open **Settings**; changes are kept on your device.
