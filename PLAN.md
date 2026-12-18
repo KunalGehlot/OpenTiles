@@ -53,30 +53,27 @@ they arrive.
 
 **Now**
 
-1. **P5-14, P5-18, P5-13** Import gaps: D.C. and D.S. jumps and multi-bar rests in the learner's
-   PDF, octave signs and clef changes inside a bar, grace notes from MIDI files, re-importing
-   MIDI pieces already in a library, and dynamics marks in MuseScore and ABC files (P6-16 reads
-   MusicXML's).
+1. **P5-05** Sight-reading: accidentals beyond the key, then rhythm reading.
 
 **Alongside** (built by a contributor)
 
 - **P7-27, P7-29 to P7-33** Spaced review and hard bars: "Due for review" on the Drills page, a
   piece's bar runs and the hard-bar marks ([spaced-review.md](docs/phase-7/spaced-review.md), ADR
-  0026). The schedule (P7-26) and the hard-bar rule (P7-28) are in.
+  0026). The schedule (P7-26) and the hard-bar rule (P7-28) are in. When a piece's notes are
+  updated (P5-13), its hard-bar marks must go with its kept bars (ADR 0027).
 
 **Next**
 
-2. **P5-05** Sight-reading: accidentals beyond the key, then rhythm reading.
+2. **P5-09** Compact practice controls on short and ⅓-width windows (the tempo, the metronome and
+   the view switch move into Options there), so the score never needs the page to scroll.
 
 **Later** (in this order unless the maintainer reorders it)
 
-3. **P5-09** Compact practice controls on short and ⅓-width windows (the tempo, the metronome and
-   the view switch move into Options there), so the score never needs the page to scroll.
-4. **P5-08** Library preview before opening, and collections.
-5. **P4-19** A choice of audio output device for this device's piano (where the browser offers it).
-6. **P5-06** Free play with recording and listen-back (needs an ADR and the lawyer's answer, P2-18).
-7. **P3-03** Encrypted sync goes live (needs the open decisions below and EU storage).
-8. **P4-05** Teacher features, **P4-03** courses, **P4-01** optical music recognition.
+3. **P5-08** Library preview before opening, and collections.
+4. **P4-19** A choice of audio output device for this device's piano (where the browser offers it).
+5. **P5-06** Free play with recording and listen-back (needs an ADR and the lawyer's answer, P2-18).
+6. **P3-03** Encrypted sync goes live (needs the open decisions below and EU storage).
+7. **P4-05** Teacher features, **P4-03** courses, **P4-01** optical music recognition.
 
 **Waiting on the maintainer** (no code until they act or decide)
 
@@ -138,6 +135,9 @@ and the device; a failure becomes a task at the top of the queue.
 | v0.6.4: the four dark themes, and high contrast on each                                | Both   | P5-09           | open                                 |
 | v0.7.0: French throughout, at ⅓ width too; the menu beside the logo in French          | Both   | P2-14           | open                                 |
 | v0.7.0: first launch on an iPad set to French (or German) opens in that language       | App    | P2-14           | open                                 |
+| v0.7.0: the Sheet view through a D.C. or D.S. and a multi-bar rest; the Score's 8va    | Both   | P5-14, P5-18    | open                                 |
+| v0.7.0: a MIDI piece's grace notes in the Score tab; MuseScore and ABC dynamics heard  | Both   | P5-13           | open                                 |
+| v0.7.0: Update a piece from a newer file and read it again; progress and PDF stay      | Both   | P5-13           | open                                 |
 | Frame time on an older iPad (falling notes, score, Player)                             | Both   | P4-11, P5-10    | open                                 |
 | The richer piano and the Player's room; stand mode                                     | Both   | P6-15, P6-17    | open                                 |
 | The Player over USB audio, and whether the microphone hears it                         | Safari | P6-13           | open                                 |
@@ -641,9 +641,14 @@ images, sounds or fonts, and credit the inspiration in [CREDITS.md](CREDITS.md).
   (local only): identical notes after writing and reading back. The sustain pedal is marked
   (P6-10). Linking glyphs to notes asks Verovio for a pitch only where it decides something
   (2026-10-17: Für Elise, complete, asks for 373 of 902), and Verovio runs in a worker of its own
-  (opening a long score held the page for 0.4–0.6 s on a fast Mac, now under 0.1 s). Left: dynamics
-  and slurs (MIDI has none), grace notes, re-importing MIDI pieces already in a library, an iPad
-  check.
+  (opening a long score held the page for 0.4–0.6 s on a fast Mac, now under 0.1 s). Done
+  2026-12-18 (ADR 0027): grace notes from notation software's MIDI files (played on the beat, the
+  main note pushed back) are marked `grace` and printed as grace notes, the main note written from
+  where they start; a library piece can be updated from a newer file or its kept file read again,
+  keeping its id, progress, tags, PDF and key shift (the kept bars only while they are the same
+  bars), also offered when an imported file has the name of a piece; MuseScore and ABC files'
+  dynamics (marks, hairpins, "cresc."/"dim.") set the notes' velocities like MusicXML's (P6-16).
+  Left: dynamics and slurs written into a MIDI piece's score (MIDI has none), an iPad check.
 - [~] **P5-14** (APP) The learner's own sheet-music PDF as a "Sheet" view (ADR 0018, proposed).
   Done: `packages/sheet` finds staves, systems, barlines, repeats and endings in pdf.js's drawing
   (a simple reader for scanned pages) and matches the song's measures to the written bars; the
@@ -651,7 +656,14 @@ images, sounds or fonts, and credit the inspiration in [CREDITS.md](CREDITS.md).
   corrections are kept; a sheet-only piece opens as a reader. pdf.js 6.4 (Apache-2.0, legacy build)
   loads only for pieces with a sheet; credited on the About page. Checked on the maintainer's
   MuseScore PDF (local only): 237 of 237 bars on 7 pages, every measure on its own bar, about
-  0.1 s to analyse. Left: D.C./D.S. jumps, multi-bar rests, real scans, an old Safari and an iPad.
+  0.1 s to analyse. D.C. and D.S. jumps and multi-bar rests done 2026-12-18 (ADR 0027): the page's
+  text is read (pdf.js text content) for "D.C. al Fine", "D.S. al Coda", Fine, To Coda, Coda, the
+  segno and coda signs and a rest's number, each placed on its bar; a bar whose staves all have an
+  H-bar is a multi-bar rest and takes as many measures as its number says (any number of empty
+  ones when it is outlined); the alignment adds the jump orders and, where the marks are outlined
+  glyphs, infers the jump from the song's length (analyser version 3). Checked on a self-made score
+  exported by MuseScore 3.6 (local only): every mark found and its 21 played measures mapped
+  exactly. Left: real scans, an old Safari and an iPad.
 - [~] **P5-15** (APP) Import a PDF with its MIDI file as one piece (ADR 0018). Done: files picked
   or dropped together pair by base name (a question when one score and one PDF differ in name); a
   PDF alone is a sheet-only piece; add, replace or remove a piece's PDF; "Add the MIDI or score
@@ -678,9 +690,12 @@ images, sounds or fonts, and credit the inspiration in [CREDITS.md](CREDITS.md).
   which printed head draws each note (spike: 99.1 % of notes, all 9 clef changes and 99.4 % of
   spellings on the maintainer's MuseScore pair, local only; tests on scores engraved by Verovio in
   four music fonts), hints kept with the bar map (`SheetMap.score`, analyser version 2, so older
-  unedited maps are read again once), and `songToMusicXml` following them. Left: the maintainer's
-  pair again for a real check of the whole path; octave signs (the writer has none) and clef
-  changes inside a bar; scans.
+  unedited maps are read again once), and `songToMusicXml` following them. Octave signs and clef
+  changes inside a bar done 2026-12-18: the hints carry each bar's starting octave sign and the
+  changes inside it (at the beat of the note read under the new frame), and the writer prints
+  8va/8vb/15ma/15mb as MusicXML octave shifts and the clef change where it is; a Verovio round
+  trip (read, write, engrave, read again) gives back the same signs. Left: the maintainer's pair
+  again for a real check of the whole path; scans.
 
 - [x] **P5-19** (all) Loose ends (2026-10-23): the task register has about 40 "Left:" notes, some
       on tasks marked done and some already done elsewhere. Check each against the code, strike what

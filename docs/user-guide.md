@@ -297,8 +297,8 @@ Open **My library** and press **Import a file…**.
 | Format     | Extensions                          | Notes                                                    |
 | ---------- | ----------------------------------- | -------------------------------------------------------- |
 | MusicXML   | `.musicxml`, `.xml`, `.mxl`         | Best quality; exported by MuseScore, Finale, Dorico etc. |
-| MuseScore  | `.mscz`, `.mscx`                    | Read directly                                            |
-| ABC        | `.abc`                              | Plain-text notation, common for folk tunes               |
+| MuseScore  | `.mscz`, `.mscx`                    | Read directly, with its dynamics (p, f, hairpins)        |
+| ABC        | `.abc`                              | Plain-text notation, common for folk tunes; dynamics too |
 | MIDI       | `.mid`                              | Hands are split at a point you can change                |
 | Recordings | `.wav` `.mp3` `.m4a` `.ogg` `.flac` | The notes are detected on your device; approximate       |
 | Sheet PDF  | `.pdf`                              | Kept with a piece as your sheet music; no notes are read |
@@ -334,10 +334,17 @@ notes come from the MIDI file, and the PDF is kept as the sheet music you read.
   score file with **Add the MIDI or score file** on its card.
 - Every piece's card can **Add sheet music (PDF)**, or **Replace** and **Remove** the one it has. A
   piece with sheet music has a **Sheet** badge.
+- The **Sheet** view's highlight follows the music as the MIDI file plays it: through repeats,
+  first and second endings, **D.C.** and **D.S.** jumps (al Fine, al Coda) and multi-bar rests.
+  OpenTiles reads the jump words from the PDF where they are text, and otherwise works the jump out
+  from the music; if it gets a bar wrong, **Adjust bars** puts it right.
 - For a MIDI file with its PDF, the **Score** tab follows how the PDF writes the music: the staff
-  each note is on, how it is spelt (F♯ or G♭) and where the clefs change. OpenTiles reads this from
-  the printed notes of the PDF, on your device, the first time the piece opens. Scanned PDFs, and
-  pieces whose bars you corrected with **Adjust bars**, keep OpenTiles' own engraving.
+  each note is on, how it is spelt (F♯ or G♭), where the clefs change, inside a bar too, and its
+  octave signs (8va). OpenTiles reads this from the printed notes of the PDF, on your device, the
+  first time the piece opens. Scanned PDFs, and pieces whose bars you corrected with **Adjust
+  bars**, keep OpenTiles' own engraving.
+- A MIDI file exported from notation software shows its grace notes as small grace notes in the
+  **Score** tab; you still play them, just before the note they lead to.
 - PDFs up to 60 MB are accepted. Like the rest of your library they stay on this device and go only
   into your own encrypted backup.
 
