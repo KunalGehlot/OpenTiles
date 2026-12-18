@@ -27,10 +27,27 @@ export interface SheetBlob {
   curved: boolean;
 }
 
+/**
+ * A run of text on the page (P5-14): words such as "D.C. al Fine" and "Fine", and the music font's
+ * signs where an engraver writes them as text (segno, coda, the number over a multi-bar rest).
+ * Engravers that outline every glyph have none; scans have none.
+ */
+export interface SheetText {
+  /** Left end of the run's baseline, in points from the page's top-left corner. */
+  x: number;
+  y: number;
+  width: number;
+  /** Font size in points (for a music font, four staff spaces). */
+  size: number;
+  text: string;
+}
+
 export interface PageDrawing {
   page: SheetPage;
   lines: SheetLine[];
   blobs: SheetBlob[];
   /** The page paints a large image (a scan), which only the scan reader can see into. */
   scanned: boolean;
+  /** Its text, when the reader was given it (pdf.js's text content). */
+  texts?: SheetText[];
 }

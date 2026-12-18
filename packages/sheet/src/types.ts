@@ -2,7 +2,7 @@
 // drawn, and its notes are never taken from it: the notes come from the MIDI (or other score) file
 // beside it. These types say where on the pages each of the song's measures is written, and
 // (P5-18) how the PDF writes them, for engraving the song the same way.
-import type { ScoreHints } from '@opentiles/song-model';
+import type { RepeatMarks, ScoreHints } from '@opentiles/song-model';
 
 /** A rectangle on a PDF page, in PDF points (1/72 inch), origin at the page's top-left corner. */
 export interface SheetRect {
@@ -46,6 +46,20 @@ export interface SheetBar {
    * clef and key signature, so a cursor moving through the bar starts here rather than at the box.
    */
   firstNoteX?: number;
+  /**
+   * Jump marks written at the bar (P5-14), read from the page's text: D.C. or D.S. at its end and
+   * where it plays to, Fine and To Coda at its end, the segno and coda signs at its start.
+   */
+  jump?: RepeatMarks['jump'];
+  fine?: boolean;
+  toCoda?: boolean;
+  segno?: boolean;
+  coda?: boolean;
+  /**
+   * A multi-bar rest (P5-14): the number of bars it stands for, or 0 where the number is not
+   * readable (an outlined glyph). The song plays each of those bars.
+   */
+  rest?: number;
 }
 
 /** Where the bars are on the pages, in reading order. */

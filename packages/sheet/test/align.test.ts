@@ -15,7 +15,9 @@ import { scorePdf } from './fixtures';
 import type { FixtureBar } from './fixtures';
 import { drawingsOf } from './pdf';
 
-interface WrittenBar {
+interface WrittenBar extends Partial<
+  Pick<SheetBar, 'jump' | 'fine' | 'toCoda' | 'segno' | 'coda' | 'rest'>
+> {
   heads: number;
   start?: SheetBarline;
   end?: SheetBarline;
@@ -36,6 +38,9 @@ function layoutOf(written: readonly WrittenBar[]): SheetLayout {
         heads: w.heads,
       };
       if (w.ending !== undefined) bar.ending = w.ending;
+      for (const key of ['jump', 'fine', 'toCoda', 'segno', 'coda', 'rest'] as const) {
+        if (w[key] !== undefined) Object.assign(bar, { [key]: w[key] });
+      }
       return bar;
     }),
   };
@@ -191,6 +196,139 @@ describe('alignSong', () => {
     const result = alignSong(layout, songOf(counts));
     expect(performance.now() - started).toBeLessThan(1000);
     expect(result.barOfMeasure.every((b, i) => b === i)).toBe(true);
+  });
+});
+
+describe('jumps and multi-bar rests (P5-14)', () => {
+  // Distinct head counts, so a wrong order costs something.
+  const H = [3, 5, 2, 6, 4, 1, 7, 2, 5, 3];
+  const played = (order: readonly number[]) => songOf(order.map((b) => H[b] ?? 0));
+
+  it('follows a D.C. al Fine read from the page', () => {
+    const layout = layoutOf([
+      { heads: H[0]! },
+      { heads: H[1]!, fine: true, end: 'double' },
+      { heads: H[2]! },
+      { heads: H[3]!, jump: { to: 'start', until: 'fine' }, end: 'final' },
+    ]);
+    const order = [0, 1, 2, 3, 0, 1];
+    expect(alignSong(layout, played(order)).barOfMeasure).toEqual(order);
+  });
+
+  it('follows a D.S. al Coda read from the page', () => {
+    const layout = layoutOf([
+      { heads: H[0]! },
+      { heads: H[1]!, segno: true },
+      { heads: H[2]!, toCoda: true },
+      { heads: H[3]!, jump: { to: 'segno', until: 'coda' }, end: 'double' },
+      { heads: H[4]!, coda: true },
+      { heads: H[5]!, end: 'final' },
+    ]);
+    const order = [0, 1, 2, 3, 1, 2, 4, 5];
+    expect(alignSong(layout, played(order)).barOfMeasure).toEqual(order);
+  });
+
+  it('finds the segno when only the words are text', () => {
+    // "D.S. al Fine" and "Fine" read; the segno sign was an outlined glyph.
+    const layout = layoutOf([
+      { heads: H[0]! },
+      { heads: H[1]! },
+      { heads: H[2]! },
+      { heads: H[3]!, fine: true },
+      { heads: H[4]! },
+      { heads: H[5]!, jump: { to: 'segno', until: 'fine' }, end: 'final' },
+    ]);
+    const order = [0, 1, 2, 3, 4, 5, 2, 3];
+    const result = alignSong(layout, played(order));
+    expect(result.barOfMeasure).toEqual(order);
+  });
+
+  it('infers a D.C. al Fine from the song when no mark could be read', () => {
+    const layout = layoutOf([
+      { heads: H[0]! },
+      { heads: H[1]! },
+      { heads: H[2]!, end: 'double' },
+      { heads: H[3]! },
+      { heads: H[4]! },
+      { heads: H[5]!, end: 'final' },
+    ]);
+    const order = [0, 1, 2, 3, 4, 5, 0, 1, 2];
+    const result = alignSong(layout, played(order));
+    expect(result.barOfMeasure).toEqual(order);
+    expect(result.candidate).toBe('inferred');
+  });
+
+  it('infers a D.S. al Coda from the song when no mark could be read', () => {
+    const layout = layoutOf([
+      { heads: H[0]! },
+      { heads: H[1]! },
+      { heads: H[2]! },
+      { heads: H[3]! },
+      { heads: H[4]! },
+      { heads: H[5]!, end: 'double' },
+      { heads: H[6]! },
+      { heads: H[7]!, end: 'final' },
+    ]);
+    // Segno at 2, To Coda at 4, D.S. at 5, the coda 6–7.
+    const order = [0, 1, 2, 3, 4, 5, 2, 3, 4, 6, 7];
+    const result = alignSong(layout, played(order));
+    expect(result.barOfMeasure).toEqual(order);
+  });
+
+  it('puts every bar of a multi-bar rest on its one written bar', () => {
+    const layout = layoutOf([
+      { heads: H[0]! },
+      { heads: 0, rest: 4 },
+      { heads: H[1]! },
+      { heads: H[2]!, end: 'final' },
+    ]);
+    const song = songOf([H[0]!, 0, 0, 0, 0, H[1]!, H[2]!]);
+    expect(alignSong(layout, song).barOfMeasure).toEqual([0, 1, 1, 1, 1, 2, 3]);
+  });
+
+  it('puts the empty bars on a multi-bar rest whose number could not be read', () => {
+    const layout = layoutOf([
+      { heads: H[0]! },
+      { heads: 0, rest: 0 },
+      { heads: 0 },
+      { heads: H[1]!, end: 'final' },
+    ]);
+    // Seven rests on the multi-bar rest, then one written empty bar.
+    const song = songOf([H[0]!, 0, 0, 0, 0, 0, 0, 0, 0, H[1]!]);
+    const map = alignSong(layout, song).barOfMeasure;
+    expect(map[0]).toBe(0);
+    expect(map.slice(1, 8)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(map[8]).toBe(2);
+    expect(map[9]).toBe(3);
+  });
+
+  it('reads a damaged stored mark as no mark', () => {
+    const layout = layoutOf([
+      { heads: H[0]! },
+      { heads: H[1]!, jump: { to: 'elsewhere' } as unknown as SheetBar['jump'] },
+    ]);
+    expect(alignSong(layout, played([0, 1])).barOfMeasure).toEqual([0, 1]);
+  });
+
+  it('infers jumps quickly in a long piece', () => {
+    // Not periodic: a segno one period off would otherwise play the same heads.
+    const counts = Array.from(
+      { length: 160 },
+      (_, i) => 2 + Math.floor((Math.abs(Math.sin(i * 12.9898)) * 43758.5453) % 11),
+    );
+    const bars: WrittenBar[] = counts.map((heads) => ({ heads }));
+    bars[79] = { ...bars[79]!, end: 'double' };
+    const layout = layoutOf(bars);
+    // A D.S. al Coda that no mark shows: 0–79, back to 20, To Coda at 60, coda 80–159.
+    const order = [
+      ...Array.from({ length: 80 }, (_, i) => i),
+      ...Array.from({ length: 41 }, (_, i) => 20 + i),
+      ...Array.from({ length: 80 }, (_, i) => 80 + i),
+    ];
+    const started = performance.now();
+    const result = alignSong(layout, songOf(order.map((b) => counts[b] ?? 0)));
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(result.barOfMeasure).toEqual(order);
   });
 });
 

@@ -19,6 +19,14 @@ export interface FixtureBar {
   dotted?: boolean;
   /** A triplet bracket over the bar's notes (it starts at a note, not at the barline). */
   tuplet?: boolean;
+  /**
+   * Words above the top staff (P5-14), written as text in Helvetica, at the bar's start (segno and
+   * coda titles) or right-aligned at its end ("D.C. al Fine", "Fine"); `outlined` draws them as
+   * outlines instead, as engravers that write no text do.
+   */
+  words?: { text: string; at: 'start' | 'end'; outlined?: boolean }[];
+  /** A multi-bar rest: the H-bar on every staff and its number above, as text or outlined. */
+  rest?: { bars: number; number: 'text' | 'outlined' };
 }
 
 export interface FixtureSystem {
@@ -55,7 +63,8 @@ type Primitive =
   | { kind: 'rect'; x: number; y: number; w: number; h: number }
   | { kind: 'ellipse'; cx: number; cy: number; rx: number; ry: number; hollow?: boolean }
   | { kind: 'polyline'; points: [number, number][]; width: number }
-  | { kind: 'glyph'; x: number; y: number; w: number; h: number };
+  | { kind: 'glyph'; x: number; y: number; w: number; h: number }
+  | { kind: 'text'; x: number; y: number; size: number; text: string };
 
 /** What the drawing should be found to contain, for the tests to compare against. */
 export interface FixtureTruth {
@@ -127,6 +136,37 @@ function layoutPage(page: FixturePage, o: Required<FixtureOptions>): Primitive[]
         vertical(at + 0.9 * s, top, bottom, 0.16 * s);
         dotsAt(at + 1.6 * s);
         content = Math.max(content, at + 2.4 * s);
+      }
+      // Words above the system; Helvetica's average letter is about half its size wide.
+      for (const w of bar.words ?? []) {
+        const size = 2.4 * s;
+        const width = 0.5 * size * w.text.length;
+        const wx = w.at === 'start' ? x + 0.3 * s : end - width - 0.3 * s;
+        if (w.outlined) out.push({ kind: 'glyph', x: wx, y: top - 4 * s, w: width, h: 1.8 * s });
+        else out.push({ kind: 'text', x: wx, y: top - 2.5 * s, size, text: w.text });
+      }
+      if (bar.rest) {
+        for (const t of tops) {
+          out.push({
+            kind: 'rect',
+            x: x + 1.5 * s,
+            y: t + 2 * s - 0.35 * s,
+            w: bar.width - 3 * s,
+            h: 0.7 * s,
+          });
+          vertical(x + 1.5 * s, t + s, t + 3 * s, 0.16 * s);
+          vertical(end - 1.5 * s, t + s, t + 3 * s, 0.16 * s);
+          const nx = x + bar.width / 2 - 0.8 * s;
+          if (bar.rest.number === 'text') {
+            out.push({
+              kind: 'text',
+              x: nx,
+              y: t - 0.5 * s,
+              size: 3 * s,
+              text: String(bar.rest.bars),
+            });
+          } else out.push({ kind: 'glyph', x: nx, y: t - 3 * s, w: 1.6 * s, h: 2.4 * s });
+        }
       }
       // Note heads with stems, spread over the staves and the bar.
       const heads = bar.heads ?? 0;
@@ -266,6 +306,10 @@ function contentStream(primitives: readonly Primitive[], scale: number): string 
       ops.push(
         `q ${fmt(p.width)} w ${fmt(first[0])} ${fmt(first[1])} m ${rest.map(([x, y]) => `${fmt(x)} ${fmt(y)} l`).join(' ')} S Q`,
       );
+    } else if (p.kind === 'text') {
+      // The page is drawn upside down (the first transform): the text matrix turns it back.
+      const escaped = p.text.replace(/[\\()]/g, (c) => `\\${c}`);
+      ops.push(`BT /F1 ${fmt(p.size)} Tf 1 0 0 -1 ${fmt(p.x)} ${fmt(p.y)} Tm (${escaped}) Tj ET`);
     } else if (p.kind === 'ellipse') {
       const inner = p.hollow ? ` ${ellipsePath(p.cx, p.cy, p.rx * 0.6, p.ry * 0.5, true)}` : '';
       ops.push(`q ${ellipsePath(p.cx, p.cy, p.rx, p.ry)}${inner} f Q`);
@@ -360,7 +404,15 @@ export function truthOf(pages: readonly FixturePage[]): FixtureTruth {
 /** A vector PDF of the pages. */
 export function scorePdf(pages: readonly FixturePage[], options: FixtureOptions = {}): Uint8Array {
   const o = withDefaults(options);
-  return pdfDocument(pages.map((p) => contentStream(layoutPage(p, o), o.scale)));
+  // Words need a font: Helvetica, one of the PDF's standard fonts, so nothing is embedded.
+  const font = () => ({
+    resources: '/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >>',
+    objects: [],
+  });
+  return pdfDocument(
+    pages.map((p) => contentStream(layoutPage(p, o), o.scale)),
+    font,
+  );
 }
 
 /** Bars of a common width, `count` of them, `perSystem` to a system and `systems` to a page. */

@@ -3,7 +3,9 @@
 // run exactly from a staff's top line to a staff's bottom line), repeat signs, double and final
 // barlines, and endings (volta brackets). Every threshold is in staff spaces, so the size of the
 // print does not matter. Pure geometry: no PDF, no DOM.
-import type { PageDrawing, SheetBlob, SheetLine } from './drawing';
+import type { PageDrawing, SheetBlob, SheetLine, SheetText } from './drawing';
+import { placeMarks, restNumber } from './marks';
+import type { MarkSystem } from './marks';
 import type { SheetBar, SheetBarline, SheetLayout } from './types';
 
 export interface Staff {
@@ -530,6 +532,7 @@ export function detectPage(drawing: PageDrawing, page: number, openEnding = fals
     );
   });
   const heads = headsBySystem(systems, drawing.blobs);
+  const texts = drawing.texts ?? [];
   const bars: PageBar[] = [];
   const endings: Ending[] = [];
   let open = openEnding;
@@ -537,11 +540,52 @@ export function detectPage(drawing: PageDrawing, page: number, openEnding = fals
     const first = bars.length;
     bars.push(...systemBars(page, system, i, vs, dots, heads[i] ?? []));
     if (bars.length === first) return;
+    markRests(system, bars.slice(first), hs, texts);
     const found = systemEndings(system, systems[i - 1], bars, first, hs, vs, open);
     endings.push(...found);
     open = found.at(-1)?.open ?? false;
   });
+  if (texts.length > 0) placeMarks(texts, systems.map(markSystem), bars);
   return { staves, systems, bars, endings, openEnding: open };
+}
+
+function markSystem(system: System): MarkSystem {
+  return {
+    top: system.top,
+    bottom: system.bottom,
+    space: system.space,
+    staffTops: system.staves.map((st) => st.top),
+  };
+}
+
+/**
+ * Multi-bar rests (P5-14): a bar with no notes whose every staff has a thick horizontal bar on its
+ * middle line (the "H-bar"); the number over it, when it is text, says how many bars it stands for.
+ */
+function markRests(
+  system: System,
+  bars: PageBar[],
+  hs: readonly SheetLine[],
+  texts: readonly SheetText[],
+): void {
+  const s = system.space;
+  for (const bar of bars) {
+    if ((bar.heads ?? 0) > 0) continue;
+    const from = bar.box.x - 0.5 * s;
+    const to = bar.box.x + bar.box.width + 0.5 * s;
+    const hBar = (staff: Staff) =>
+      hs.some(
+        (l) =>
+          l.width >= 0.35 * s &&
+          Math.abs(l.at - (staff.lines[2] ?? Infinity)) <= 0.35 * s &&
+          l.from >= from &&
+          l.to <= to &&
+          l.to - l.from >= 1.5 * s,
+      );
+    if (system.staves.length > 0 && system.staves.every(hBar)) {
+      bar.rest = restNumber(texts, markSystem(system), bar) ?? 0;
+    }
+  }
 }
 
 /**
