@@ -662,7 +662,7 @@ images, sounds or fonts, and credit the inspiration in [CREDITS.md](CREDITS.md).
   H-bar is a multi-bar rest and takes as many measures as its number says (any number of empty
   ones when it is outlined); the alignment adds the jump orders and, where the marks are outlined
   glyphs, infers the jump from the song's length (analyser version 3). Checked on a self-made score
-  exported by MuseScore 3.6 (local only): every mark found and its 21 played measures mapped
+  exported by MuseScore 3.2.3 (local only): every mark found and its 21 played measures mapped
   exactly. Left: real scans, an old Safari and an iPad.
 - [~] **P5-15** (APP) Import a PDF with its MIDI file as one piece (ADR 0018). Done: files picked
   or dropped together pair by base name (a question when one score and one PDF differ in name); a

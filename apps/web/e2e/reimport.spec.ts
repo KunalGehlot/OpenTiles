@@ -263,17 +263,20 @@ test('a file of the same name offers to update its piece, or to add a new one', 
   ).toBeVisible();
   const update = page.getByRole('radio', { name: 'Update that piece' });
   const addNew = page.getByRole('radio', { name: 'Add as a new piece' });
-  await expect(update).toBeChecked();
-  await expect(page.getByLabel('Title')).toHaveValue('Same Name');
-  await expect(page.getByLabel('Tags')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Update the piece' })).toBeVisible();
-  // Adding a new piece starts from the file, as any import does.
-  await addNew.check();
+  // Adding a new piece is chosen first (another file may share the name) and starts from the
+  // file, as any import does.
+  await expect(addNew).toBeChecked();
   await expect(page.getByLabel('Title')).toHaveValue('SAME NAME');
   await expect(page.getByLabel('Tags')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save to my library' })).toBeVisible();
+  // Updating is the learner's choice, and its review starts from the piece.
   await update.check();
   await expect(page.getByLabel('Title')).toHaveValue('Same Name');
+  await expect(page.getByLabel('Tags')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Update the piece' })).toBeVisible();
+  await addNew.check();
+  await expect(page.getByLabel('Title')).toHaveValue('SAME NAME');
+  await update.check();
   expect(await saveAndOpen(page, 'Update the piece')).toBe(id);
   expect(await stored(page, id)).toMatchObject({ pitches: TWO_BARS, tags: ['mine'] });
 

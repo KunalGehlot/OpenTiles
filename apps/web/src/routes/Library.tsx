@@ -75,7 +75,9 @@ async function matchFor(p: Pending): Promise<Match | null> {
     const row = pieceToUpdate(await db.library.toArray(), p.fileName);
     const item = row && (await getLibraryItem(row.id));
     if (!item) return null;
-    return { ...(await prepareUpdate(p, item, false)), update: true };
+    // Adding is chosen first: another file can share the name (untitled.mid), and an update
+    // replaces the piece's kept file. Updating is one click away.
+    return { ...(await prepareUpdate(p, item, false)), update: false };
   } catch {
     // The file is still imported as a new piece, as before.
     return null;

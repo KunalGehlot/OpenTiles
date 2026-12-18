@@ -13,9 +13,9 @@ Three gaps were left in the import of a learner's own music (PLAN.md, the queue'
   written bar; the bar map knew neither, so the Sheet view's highlight went wrong after the first
   jump or rest. The bar detection reads only strokes and outlines (`drawingFromOperatorList`), so it
   could not see the words. What an engraver puts in the PDF differs: a spike with a self-made score
-  exported by MuseScore 3.6 found every word and every music-font sign as real text (the segno as
-  SMuFL U+E047, the coda U+E048, even the note heads); the maintainer's MuseScore 4 PDF had its
-  music glyphs as outlines, and its words may be outlines too.
+  exported by MuseScore 3.2.3 found every word and every music-font sign as real text (the segno as
+  SMuFL U+E047, the coda U+E048, even the note heads); the maintainer's own MuseScore PDF (its version not
+  recorded) had its music glyphs as outlines, and its words may be outlines too.
 - **The Score tab of a MIDI piece follows the PDF** (P5-18), but the hints left out the octave
   signs and clef changes inside a bar that the reading already found, and the score writer had no
   octave signs.
@@ -43,9 +43,13 @@ bars on its one written bar, and, where the words are outlines, jumps inferred f
 MIDI file is the played order, so its length says how far back a jump goes and where it stops. A
 jump the page shows has its missing marks searched; when it shows none and no other order explains
 the song's length, the usual shapes are tried (D.C./D.S. al Fine from the last bar, al Coda from a
-double barline with the coda right after it). Inferred orders are estimated before they are played
-out, kept only near the song's length, ranked by a straight comparison of heads with notes, and pay
-a fifth of a measure for each mark they assume, so an order the page shows wins a tie. The analyser
+double barline with the coda right after it). Every shape is estimated in a moment (the first pass, the stretch
+played again and the coda read straight against the measures, with sums kept along each diagonal,
+and the stretch's ends found by halving), only the best 64 are played out and the best 6 aligned.
+An inferred order pays 0.3 of a measure for each mark it assumes, one more when the page shows no
+jump at all, is tried only when the bars have head counts, and is taken only if the bars it plays
+again match their measures within 8 % on average: a stretch of bars that only looks like music the
+sheet lacks is not taken for a jump. The analyser
 version goes to 3, so unedited maps are made again; corrected ones are kept.
 
 **The hints carry octave signs and clef changes inside a bar.** `ScoreHints.octaves` gives each
@@ -72,7 +76,8 @@ stays them. A MusicXML file read back from the writer has no grace notes, as wit
 **A learner can update a piece's notes, and nothing else changes.** A piece with notes has an
 **Update** button: read its kept file again with today's importers, or choose a newer file (a MIDI
 file corrected in the notation program); importing a file whose name matches exactly one piece with
-notes offers the same, chosen first, beside adding it as a new piece. The review starts from the
+notes offers the same beside adding it as a new piece, which is chosen first: a different file can
+share the name (`untitled.mid`), and an update replaces the piece's kept file. The review starts from the
 piece's title and import settings, because saving replaces them. `replaceNotes` keeps the piece's
 id, date added, tags and progress (all keyed by its id), its PDF through `sheetForNewSong` (an
 unedited bar map is made again, a corrected one kept and re-aligned) unless a new PDF is picked
@@ -103,9 +108,11 @@ re-reading would have lost.
 ## Alternatives considered
 
 - **Only reading marks, no inference.** Lost: engravers that outline every glyph would get nothing,
-  and the maintainer's own MuseScore 4 file is one.
-- **Searching every jump shape without the length bound.** Lost: D.S. al Coda alone has three free
-  bars; a 160-bar piece took seconds. With the bound and the ranking it takes about 0.1 s.
+  and the maintainer's own MuseScore file is one.
+- **Playing out every jump shape near the song's length.** Lost: D.S. al Coda alone has three free
+  bars; the first version took 33 s and 2 GB for a 600-bar piece with a double barline every four
+  bars (measured in review). With the estimates and the halving it takes about 0.4 s there, and
+  about 0.1 s for 300 bars, on a fast Mac.
 - **Moving the grace note's main note back in the `Song`.** Lost: practice would ask for the grace
   note and its main note together, as a chord.
 - **Updating a piece by importing it again as a new one.** Lost: the learner's progress, tags, PDF
