@@ -143,12 +143,15 @@ test('pieces go into collections, which filter the library, are renamed and dele
     'aria-pressed',
     'true',
   );
+  // The form that had the focus is gone; the focus is on the collection under its new name.
+  await expect(filter(page).getByRole('button', { name: /^Exam/ })).toBeFocused();
   await expect(page.locator('.library-item')).toHaveCount(1);
 
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Delete collection' }).click();
   await expect(filter(page).getByRole('button')).toHaveText(['All pieces', 'Recital 2']);
   await expect(page.locator('.library-item')).toHaveCount(2);
+  await expect(filter(page).getByRole('button', { name: 'All pieces' })).toBeFocused();
 
   // Taking a piece out, and deleting a piece, leave the collection with the rest.
   await card(page, 'Gavotte').getByRole('button', { name: 'Collections for Gavotte' }).click();

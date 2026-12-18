@@ -1272,4 +1272,6 @@ export const fr: Readonly<Record<string, string>> = {
   'In {names}': 'Dans {names}',
   '{major} or {minor}': '{major} ou {minor}',
   'Collections for {title}': 'Collections pour {title}',
+  'The collection could not be changed on this device.':
+    'La collection n’a pas pu être modifiée sur cet appareil.',
 };

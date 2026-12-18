@@ -52,7 +52,9 @@ collections from its rows.
   a collection taken off a piece since that backup comes back on it.
 - New notes for a piece (P5-13) keep its collections; deleting a piece removes it from them.
 - Sync (not live yet, P3-03) carries them with the piece and counts a change of them as a change
-  of the piece.
+  of the piece. Names arriving take this device's spelling, so a rename that changes only the
+  letter case on another device does not reach this one; when sync goes live the newest spelling
+  could win instead.
 - Not indexed, so no database version is needed: the library is read whole.
 
 **The Library page.** Once a collection exists, a row above the pieces shows **All pieces** or one

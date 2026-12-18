@@ -132,6 +132,21 @@ export function Library() {
     }
     if (!renaming) setShownCollection(null);
   }, [items, shown, shownCollection]);
+  // After a rename, a delete or a card leaving the collection shown, the focus goes to the
+  // filter row's pressed button once the page shows the change (the heading when the row is gone).
+  const focusFilter = useRef(false);
+  const piecesHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!focusFilter.current || renamingTo.current !== null) return;
+    focusFilter.current = false;
+    const chip = document.querySelector<HTMLButtonElement>(
+      '.collection-filter button[aria-pressed="true"]',
+    );
+    (chip ?? piecesHeading.current)?.focus();
+  });
+  const [collectionError, setCollectionError] = useState<string | null>(null);
+  const collectionFailed = () =>
+    setCollectionError(t('The collection could not be changed on this device.'));
   const visible = (items ?? []).filter(
     (i) =>
       (shown === null || isIn(i, shown)) &&
@@ -534,7 +549,9 @@ export function Library() {
         />
       )}
 
-      <h2>{t('Pieces')}</h2>
+      <h2 ref={piecesHeading} tabIndex={-1}>
+        {t('Pieces')}
+      </h2>
       {items && items.length > 1 && (
         <SearchBox
           value={query}
@@ -547,22 +564,29 @@ export function Library() {
         names={collections}
         shown={shown}
         onShow={setShownCollection}
-        onRename={async (from, to) => {
+        onRename={(from, to) => {
+          setCollectionError(null);
           renamingTo.current = to;
           setShownCollection(to);
-          try {
-            await renameCollection(from, to);
-          } catch (e) {
+          renameCollection(from, to).catch(() => {
             renamingTo.current = null;
             setShownCollection(from);
-            throw e;
-          }
+            collectionFailed();
+          });
         }}
-        onDelete={async (name) => {
-          await deleteCollection(name);
-          setShownCollection(null);
+        onDelete={(name) => {
+          setCollectionError(null);
+          deleteCollection(name).then(() => setShownCollection(null), collectionFailed);
+        }}
+        onMoveFocus={() => {
+          focusFilter.current = true;
         }}
       />
+      {collectionError && (
+        <p className="error" role="alert">
+          {collectionError}
+        </p>
+      )}
       {items && items.length > 1 && query.trim() !== '' && visible.length === 0 && (
         <p className="muted" role="status">
           {t('No piece in your library matches “{query}”.', { query: query.trim() })}
@@ -586,6 +610,10 @@ export function Library() {
             item={item}
             collections={collections.map((c) => c.name)}
             shownCollection={shown}
+            onMoveFocus={() => {
+              focusFilter.current = true;
+            }}
+            onCollectionError={collectionFailed}
             error={cardError && cardError.id === item.id ? cardError.message : null}
             onChooseSheet={chooseSheet}
           />
@@ -599,6 +627,8 @@ function LibraryCard({
   item,
   collections,
   shownCollection,
+  onMoveFocus,
+  onCollectionError,
   error,
   onChooseSheet,
 }: {
@@ -607,6 +637,8 @@ function LibraryCard({
   collections: string[];
   /** The collection the page shows, or null. */
   shownCollection: string | null;
+  onMoveFocus: () => void;
+  onCollectionError: () => void;
   error: string | null;
   onChooseSheet: (id: number) => void;
 }) {
@@ -668,7 +700,14 @@ function LibraryCard({
           </>
         )}
         <PreviewButton row={item} id={id} onListen={() => void listenInPlayer(`library:${id}`)} />
-        <CardCollections row={item} id={id} names={collections} shown={shownCollection} />
+        <CardCollections
+          row={item}
+          id={id}
+          names={collections}
+          shown={shownCollection}
+          onMoveFocus={onMoveFocus}
+          onError={onCollectionError}
+        />
         <button
           className="danger quiet"
           onClick={() => {

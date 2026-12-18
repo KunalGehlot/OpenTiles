@@ -267,7 +267,7 @@ export async function mergeBackupData(data: BackupData): Promise<RestoreSummary>
       // Old id on the backup's device -> id on this device.
       const idMap = new Map<number, number>();
       // The collections here, so that the backup's spelt differently join them (ADR 0030).
-      const names = collectionNames(await db.library.toArray()).map((c) => c.name);
+      const names = collectionNames(local).map((c) => c.name);
       const spelt = (incoming: string[]) => {
         const joined = joinedTo(incoming, names);
         for (const n of joined) if (!names.some((e) => sameCollection(e, n))) names.push(n);

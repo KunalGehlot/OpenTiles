@@ -16,15 +16,6 @@ import { db } from '../storage/db';
 import type { LibraryRow } from '../storage/db';
 import { t } from '../i18n';
 
-/** Moves the focus to the filter row's pressed button, once the page has drawn it. */
-export function focusShownCollection(): void {
-  requestAnimationFrame(() =>
-    document
-      .querySelector<HTMLButtonElement>('.collection-filter button[aria-pressed="true"]')
-      ?.focus(),
-  );
-}
-
 /** The filter row: the whole library, or one collection, with its rename and delete. */
 export function CollectionFilter({
   names,
@@ -32,15 +23,18 @@ export function CollectionFilter({
   onShow,
   onRename,
   onDelete,
+  onMoveFocus,
 }: {
   names: { name: string; count: number }[];
   /** The collection shown, or null for the whole library. */
   shown: string | null;
   onShow: (name: string | null) => void;
   /** Renames the shown collection and keeps it shown under its new name. */
-  onRename: (from: string, to: string) => Promise<void>;
+  onRename: (from: string, to: string) => void;
   /** Deletes the shown collection and shows the whole library. */
-  onDelete: (name: string) => Promise<void>;
+  onDelete: (name: string) => void;
+  /** Asks for the focus to go to the row once the page has been drawn with the change. */
+  onMoveFocus: () => void;
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   // The focus goes back to Rename once the form that had it is gone.
@@ -87,7 +81,8 @@ export function CollectionFilter({
                 to,
                 names.map((n) => n.name).filter((n) => !sameCollection(n, shown)),
               );
-              void onRename(shown, name).then(focusShownCollection, () => {});
+              onMoveFocus();
+              onRename(shown, name);
             }}
           />
         ) : (
@@ -105,7 +100,8 @@ export function CollectionFilter({
                     }),
                   )
                 ) {
-                  void onDelete(shown).then(focusShownCollection, () => {});
+                  onMoveFocus();
+                  onDelete(shown);
                 }
               }}
             >
@@ -155,6 +151,8 @@ export function CardCollections({
   id,
   names,
   shown,
+  onMoveFocus,
+  onError,
 }: {
   row: LibraryRow;
   id: number;
@@ -162,6 +160,9 @@ export function CardCollections({
   names: string[];
   /** The collection the library shows, which this piece leaves the view with when taken out. */
   shown: string | null;
+  /** Asks for the focus to go to the filter row once the page has been drawn with the change. */
+  onMoveFocus: () => void;
+  onError: () => void;
 }) {
   const mine = collectionsOf(row);
   const [draft, setDraft] = useState('');
@@ -179,17 +180,17 @@ export function CardCollections({
   const overrides = optimistic.base === base ? optimistic.checked : {};
   const set = (name: string, inside: boolean) => {
     setOptimistic({ base, checked: { ...overrides, [collectionKey(name)]: inside } });
+    // Taken out of the collection shown, the card leaves the page with the focus in it.
+    if (!inside && shown !== null && sameCollection(shown, name)) onMoveFocus();
     const settle = async () => {
       const now = await db.library.get(id);
       const after = (now ? collectionsOf(now) : []).map(collectionKey).join('\u0000');
       if (after === base) setOptimistic({ base, checked: {} });
     };
-    void setInCollection(id, name, inside)
-      .then(settle, () => setOptimistic({ base, checked: {} }))
-      .then(() => {
-        // Taken out of the collection shown, the card leaves the page with the focus in it.
-        if (!inside && shown !== null && sameCollection(shown, name)) focusShownCollection();
-      });
+    void setInCollection(id, name, inside).then(settle, () => {
+      setOptimistic({ base, checked: {} });
+      onError();
+    });
   };
   const add = () => {
     const name = spellingFor(draft, names);

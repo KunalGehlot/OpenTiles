@@ -1267,4 +1267,6 @@ export const de: Readonly<Record<string, string>> = {
   'In {names}': 'In {names}',
   '{major} or {minor}': '{major} oder {minor}',
   'Collections for {title}': 'Sammlungen für {title}',
+  'The collection could not be changed on this device.':
+    'Die Sammlung konnte auf diesem Gerät nicht geändert werden.',
 };
