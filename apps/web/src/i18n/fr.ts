@@ -1,6 +1,6 @@
 // French strings for the app (P2-14), keyed by the English text. Informal "tu", like the German
 // "du". Keep the placeholders ({n}, {title}, …) exactly as in the English key. French typography:
-// a no-break space (U+00A0) before : ; ? ! and %.
+// a no-break space (U+00A0) before : ; ? ! and %, and inside « » (test/i18n.test.ts checks it).
 export const fr: Readonly<Record<string, string>> = {
   // App shell
   Pieces: 'Morceaux',
@@ -221,8 +221,8 @@ export const fr: Readonly<Record<string, string>> = {
   Both: 'Les deux',
   Right: 'Droite',
   'Play other hand': 'Jouer l’autre main',
-  '{n} right': 'Justes : {n}',
-  '{n} wrong': 'Fausses : {n}',
+  '{n} right': 'Justes : {n}',
+  '{n} wrong': 'Fausses : {n}',
   'Tap to start': 'Touche pour démarrer',
   'or press a key': 'ou appuie sur une touche',
   'Sound paused by the device. Tap to bring it back.':

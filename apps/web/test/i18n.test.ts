@@ -104,6 +104,15 @@ describe.each(DICTIONARIES)('the %s dictionary (%s)', (lang, _name, dict) => {
   });
 });
 
+describe('French typography', () => {
+  // fr.ts's rule: a no-break space (U+00A0) before : ; ? ! % and inside « », so a line never
+  // starts with the mark. A plain space there is a slip.
+  it('puts a no-break space, not a plain one, before high punctuation', () => {
+    const plain = Object.entries(fr).filter(([, text]) => / [:;?!%»]|« /.test(text));
+    expect(plain).toEqual([]);
+  });
+});
+
 describe('the language setting', () => {
   it('knows English, German and French and falls back to English', () => {
     expect(asLang('fr')).toBe('fr');
@@ -113,10 +122,18 @@ describe('the language setting', () => {
   });
 
   it('formats dates for the chosen language', () => {
-    setLanguage('fr');
-    expect(locale()).toBe('fr-FR');
-    setLanguage('en');
+    try {
+      setLanguage('fr');
+      expect(locale()).toBe('fr-FR');
+    } finally {
+      setLanguage('en');
+    }
     expect(locale()).toBe('en-GB');
+  });
+
+  it('fills placeholders in English, where there is no dictionary', () => {
+    setLanguage('en');
+    expect(t('{n} pieces found', { n: 3 })).toBe('3 pieces found');
   });
 
   it('follows a French browser on the first visit', () => {
