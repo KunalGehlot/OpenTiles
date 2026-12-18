@@ -12,6 +12,7 @@ import {
 } from '@opentiles/vault';
 import type { SheetMap } from '@opentiles/sheet';
 import type { Song } from '@opentiles/song-model';
+import { cleanCollections } from '../library/collections';
 import { db } from '../storage/db';
 import type { DayStat, LibraryItem, Progress, Setting, SheetAttachment } from '../storage/db';
 import {
@@ -175,6 +176,8 @@ function asLibraryItem(v: unknown): BackupLibraryItem | null {
   if (typeof v.format !== 'string' || typeof v.addedAt !== 'number') return null;
   // Backups made before sheet music existed have no `sheet`; a damaged one keeps the piece.
   const sheet = asSheetAttachment(v.sheet);
+  // The learner's collections (P5-08); absent in older backups, cleaned like any outside text.
+  const collections = cleanCollections(v.collections);
   return {
     title: v.title,
     fileName: v.fileName,
@@ -185,6 +188,7 @@ function asLibraryItem(v: unknown): BackupLibraryItem | null {
       ? (v.settings as unknown as LibraryItem['settings'])
       : { transpose: 0, swapHands: false },
     tags: Array.isArray(v.tags) ? v.tags.filter((t): t is string => typeof t === 'string') : [],
+    ...(collections.length > 0 ? { collections } : {}),
     addedAt: v.addedAt,
     // When its notes were last replaced from a file (P5-13); absent in older backups.
     ...(isFiniteNumber(v.updatedAt) ? { updatedAt: v.updatedAt } : {}),
@@ -266,6 +270,13 @@ export async function mergeBackupData(data: BackupData): Promise<RestoreSummary>
           summary.added += 1;
         } else {
           summary.skipped += 1;
+          // A piece already here joins the backup's collections as well as keeping its own.
+          if (item.collections && item.collections.length > 0) {
+            const row = await db.library.get(id);
+            const mine = row?.collections ?? [];
+            const both = cleanCollections([...mine, ...item.collections]);
+            if (both.length > mine.length) await db.library.update(id, { collections: both });
+          }
           // The piece got its sheet music on another device after this one restored it.
           if (item.sheet && withoutSheet.has(id)) {
             await setLibrarySheet(id, item.sheet);

@@ -49,6 +49,11 @@ export interface LibraryItem {
   song: Song;
   settings: ImportSettings;
   tags: string[];
+  /**
+   * The learner's collections the piece is in (P5-08, ADR 0030), by name. Absent when it is in
+   * none. Not indexed: the library is read whole, so no database version is needed for it.
+   */
+  collections?: string[];
   addedAt: number;
   /**
    * When the notes were last replaced from a file (P5-13): a newer file, or the kept one read again

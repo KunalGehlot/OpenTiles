@@ -301,6 +301,48 @@ function withSheet(title: string, addedAt: number): LibraryItem {
   };
 }
 
+// The learner's collections (P5-08, ADR 0030) ride in each piece, encrypted with it.
+describe('backup with collections', () => {
+  it('keeps them encrypted and brings them back with the pieces, under their new ids', async () => {
+    await addLibraryItem({ ...item('Gavotte', [1], 1000), collections: ['Recital Secret'] });
+    await addLibraryItem(item('Bourrée', [2], 2000));
+    const file = await createBackupFile(PASS, weak);
+    expectNoPlaintext(file, ['Recital Secret']);
+    await clearAll();
+    await addLibraryItem(item('Unrelated', [9], 3000));
+    await restoreBackupFile(file, { passphrase: PASS });
+    const byTitle = new Map((await allLibraryItems()).map((i) => [i.title, i]));
+    expect(byTitle.get('Gavotte')?.collections).toEqual(['Recital Secret']);
+    expect(byTitle.get('Bourrée')?.collections).toBeUndefined();
+  });
+
+  it('restores a backup made before collections, and cleans damaged ones', async () => {
+    const old = { ...item('Old Piece', [3], 1000), originalId: 1 };
+    const damaged = {
+      ...item('Damaged Piece', [4], 2000),
+      originalId: 2,
+      collections: ['  Two   words ', 7, '', 'two WORDS', 'x'.repeat(80), null],
+    };
+    const summary = await mergeBackupData({ library: [old, damaged], progress: {}, settings: [] });
+    expect(summary.added).toBe(2);
+    const byTitle = new Map((await allLibraryItems()).map((i) => [i.title, i]));
+    expect(byTitle.get('Old Piece')?.collections).toBeUndefined();
+    expect(byTitle.get('Damaged Piece')?.collections).toEqual(['Two words', 'x'.repeat(60)]);
+  });
+
+  it('gives a piece already here the backup’s collections as well as its own', async () => {
+    const here = await addLibraryItem({ ...item('Minuet', [5, 6], 1000), collections: ['Mine'] });
+    const backup = {
+      ...item('Minuet', [5, 6], 1000),
+      originalId: 1,
+      collections: ['From the backup', 'mine'],
+    };
+    const summary = await mergeBackupData({ library: [backup], progress: {}, settings: [] });
+    expect(summary).toMatchObject({ added: 0, skipped: 1 });
+    expect((await getLibraryItem(here))?.collections).toEqual(['Mine', 'From the backup']);
+  });
+});
+
 describe('backup with sheet music', () => {
   it('keeps the PDF and its map, encrypted, and brings them back', async () => {
     await addLibraryItem(withSheet('Sheet Study', 5000));
