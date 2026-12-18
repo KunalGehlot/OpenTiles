@@ -489,4 +489,85 @@ describe('grace notes from notation software (P5-13)', () => {
     );
     expect(song.notes.some((n) => n.grace)).toBe(false);
   });
+
+  it.each([
+    ['a 32nd and a dotted 16th', 60, 180],
+    ['a 32nd and a double-dotted eighth', 60, 420],
+    ['a sextuplet 16th and a triplet eighth', 80, 160],
+  ])('leaves %s as written notes', (_name, short, long) => {
+    const notes: [number, number, number][] = [];
+    for (let beat = 0; beat < 16; beat++) {
+      const t = beat * ppq;
+      notes.push([72, t, t + short - 1], [74, t + short, t + short + long - 1]);
+      if (short + long < ppq) notes.push([76, t + short + long, t + ppq - 1]);
+    }
+    const song = midiToSong(
+      midiFile([midiTrack(notes.flatMap(([p, on, off]) => [noteOn(on, p), noteOff(off, p)]))], ppq),
+    );
+    expect(song.notes.filter((n) => n.grace)).toEqual([]);
+  });
+
+  it('finds a grace note while the same hand holds a longer note', () => {
+    // A4 struck with the grace E5 and held while it leads into D5 on beat 2, MuseScore's way.
+    const notes: [number, number, number][] = [
+      ...upper.filter(([, on]) => on >= 1920),
+      [72, 0, 479],
+      [69, 480, 1439],
+      [76, 480, 541],
+      [74, 542, 958],
+      [76, 960, 1439],
+      [77, 1440, 1919],
+    ];
+    const song = midiToSong(
+      midiFile(
+        [
+          midiTrack([
+            tempoEvent(0, 100),
+            timeSignatureEvent(0, 4, 4),
+            ...notes.flatMap(([p, on, off]) => [noteOn(on, p), noteOff(off, p)]),
+          ]),
+          midiTrack(lower.flatMap(([p, on, off]) => [noteOn(on, p), noteOff(off, p)])),
+        ],
+        ppq,
+      ),
+    );
+    expect(song.notes.filter((n) => n.grace && n.startBeat === 1).map((n) => n.pitch)).toEqual([
+      76,
+    ]);
+  });
+
+  it('writes a grace note’s accidental into the bar, so a later natural shows', () => {
+    // An F♯ grace before G on beat 2, then F natural on beat 4 of the same bar.
+    const notes: [number, number, number][] = [
+      [72, 0, 479],
+      [78, 480, 541],
+      [79, 542, 958],
+      [76, 960, 1439],
+      [77, 1440, 1919],
+      ...upper.filter(([, on]) => on >= 1920),
+    ];
+    const song = midiToSong(
+      midiFile(
+        [
+          midiTrack([
+            tempoEvent(0, 100),
+            timeSignatureEvent(0, 4, 4),
+            ...notes.flatMap(([p, on, off]) => [noteOn(on, p), noteOff(off, p)]),
+          ]),
+          midiTrack(lower.flatMap(([p, on, off]) => [noteOn(on, p), noteOff(off, p)])),
+        ],
+        ppq,
+      ),
+    );
+    const doc = domParser.parseFromString(songToMusicXml(song).xml, 'application/xml');
+    const bar1 = [...(doc.getElementsByTagName('measure')[0]?.getElementsByTagName('note') ?? [])];
+    const f = (alter: string) =>
+      bar1.find(
+        (n) =>
+          n.getElementsByTagName('step')[0]?.textContent === 'F' &&
+          (n.getElementsByTagName('alter')[0]?.textContent ?? '0') === alter,
+      );
+    expect(f('1')?.getElementsByTagName('accidental')[0]?.textContent).toBe('sharp');
+    expect(f('0')?.getElementsByTagName('accidental')[0]?.textContent).toBe('natural');
+  });
 });

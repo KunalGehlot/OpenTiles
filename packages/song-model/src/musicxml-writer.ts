@@ -875,7 +875,13 @@ export function songToMusicXml(song: Song, hints?: ScoreHints): WrittenScore {
       const sounding = voices.map((chords) => chords.reduce((sum, c) => sum + c.end - c.start, 0));
       const main = sounding.indexOf(Math.max(...sounding));
       const pieces = voices.map((chords, v) => piecesOf(chords, length, metre, v === main));
-      markAccidentals(pieces, spelled, key.fifths);
+      // The grace notes written before a piece: those of its first note that starts here.
+      const gracesFor = (p: Piece) => {
+        const g = p.first ? p.segments.find((s) => !s.tieStop && gracesOf.has(s.note)) : undefined;
+        return g ? graceGroups(gracesOf.get(g.note) ?? [], song.notes).flat() : [];
+      };
+      const graceMarks = new Map<number, string | undefined>();
+      markAccidentals(pieces, spelled, key.fifths, gracesFor, graceMarks);
       const stems = voices.length > 1;
       const inside = changesIn(b, staff, length);
       const shiftTo = (octave: number) => {
@@ -935,7 +941,15 @@ export function songToMusicXml(song: Song, hints?: ScoreHints): WrittenScore {
               const id = `p0-m${b}-n${noteIndex++}`;
               refs[g]?.push(id);
               written.push(
-                graceXml(id, spelled[g] as Spelling, k > 0, single, voice, staff, key.fifths),
+                graceXml(
+                  id,
+                  spelled[g] as Spelling,
+                  k > 0,
+                  single,
+                  voice,
+                  staff,
+                  graceMarks.get(g),
+                ),
               );
             });
           }
@@ -1054,9 +1068,8 @@ function graceXml(
   single: boolean,
   voice: number,
   staff: number,
-  fifths: number,
+  accidental: string | undefined,
 ): string {
-  const accidental = sp.alter !== keyAlter(sp.step, fifths) ? ACCIDENTALS[sp.alter] : undefined;
   return (
     `<note id="${id}">${chord ? '<chord/>' : ''}<grace${single ? ' slash="yes"' : ''}/>` +
     `<pitch><step>${sp.step}</step>${sp.alter ? `<alter>${sp.alter}</alter>` : ''}<octave>${sp.octave}</octave></pitch>` +
@@ -1089,17 +1102,35 @@ function tempoMark(bpm: number, metre: Metre): string {
  * Accidentals for one staff in one bar: an alteration the key signature or an earlier note on the
  * same line and octave does not give is written; a tie continuation never repeats one.
  */
-function markAccidentals(voices: Piece[][], spelled: readonly Spelling[], fifths: number): void {
-  const heads: { piece: Piece; i: number; start: number }[] = [];
+function markAccidentals(
+  voices: Piece[][],
+  spelled: readonly Spelling[],
+  fifths: number,
+  gracesFor: (piece: Piece) => readonly number[] = () => [],
+  graceMarks: Map<number, string | undefined> = new Map(),
+): void {
+  // Grace notes come just before their piece, in the same bar's accidentals (P5-13).
+  const heads: { piece: Piece; i: number; start: number; grace?: number }[] = [];
   for (const list of voices) {
     for (const piece of list) {
       piece.accidentals = piece.segments.map(() => undefined);
+      gracesFor(piece).forEach((g, k) =>
+        heads.push({ piece, i: -1, start: piece.start - 0.5 + k * 1e-3, grace: g }),
+      );
       piece.segments.forEach((_, i) => heads.push({ piece, i, start: piece.start }));
     }
   }
   heads.sort((a, b) => a.start - b.start);
   const state = new Map<string, number>();
-  for (const { piece, i } of heads) {
+  for (const { piece, i, grace } of heads) {
+    if (grace !== undefined) {
+      const sp = spelled[grace] as Spelling;
+      const line = `${sp.step}${sp.octave}`;
+      const current = state.get(line) ?? keyAlter(sp.step, fifths);
+      graceMarks.set(grace, current !== sp.alter ? ACCIDENTALS[sp.alter] : undefined);
+      state.set(line, sp.alter);
+      continue;
+    }
     const seg = piece.segments[i] as Segment;
     const sp = spelled[seg.note] as Spelling;
     if (seg.tieStop || !piece.first) continue;

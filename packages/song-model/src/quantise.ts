@@ -201,11 +201,12 @@ export function quantiseNotated(notes: readonly TickNote[], ppq: number): Timed[
  * for a fraction of it and starts the main note that much later, off the grid, while the main
  * note still ends where it is written to: a run of short notes (each a sixth of a beat or less,
  * together half a beat at most), one straight after the other and straight into the main note,
- * whose first note sits on a coarser division of the beat than the main note does, and the main
- * note on no division as coarse as a 16th. Real short notes do not match: 32nds leading into a
- * beat have their main note on the coarser division, and a Scotch snap's dotted note starts on a
- * 16th. An appoggiatura, which takes half its main note's value, sounds like two written notes and
- * stays them. `grace` marks the grace notes, `delayed` the notes they come before.
+ * whose first note sits on a division of the beat while the main note sits on none (the grace
+ * note's moment pushes it off the grid). Real short notes do not match: their next note is written
+ * on a division (a 32nd, a sextuplet, a Scotch snap's 16th). Longer notes the same hand strikes
+ * with the grace note are held through it and do not count. An appoggiatura, which takes half its
+ * main note's value, sounds like two written notes and stays them. `grace` marks the grace notes,
+ * `delayed` the notes they come before.
  */
 export function graceNotes(
   notes: readonly TickNote[],
@@ -216,9 +217,6 @@ export function graceNotes(
   if (ppq < 24) return { grace, delayed };
   const slack = Math.max(2, Math.round(ppq / 96));
   const short = (n: TickNote) => n.endTick - n.startTick <= ppq / 6 + slack;
-  // NOTATED_DIVISIONS' index of 4 per beat: a main note on this division or a coarser one is
-  // written there, not pushed back by a grace note.
-  const sixteenth = NOTATED_DIVISIONS.indexOf(4);
   const level = (tick: number) => {
     const k = divisionOf(tick, ppq);
     return k === undefined ? 99 : NOTATED_DIVISIONS.indexOf(k);
@@ -239,17 +237,17 @@ export function graceNotes(
       let chainStart = mainStart;
       const chain: number[] = [];
       for (let j = k - 1; j >= 0; j--) {
-        const group = at(starts[j] as number);
-        const ok = group.every((i) => {
+        // The short notes struck here that run into what follows; a longer one is held through.
+        const group = at(starts[j] as number).filter((i) => {
           const n = notes[i] as TickNote;
           return short(n) && Math.abs(n.endTick - chainStart) <= slack;
         });
-        if (!ok || mainStart - (starts[j] as number) > ppq / 2) break;
+        if (group.length === 0 || mainStart - (starts[j] as number) > ppq / 2) break;
         chain.push(...group);
         chainStart = starts[j] as number;
       }
-      if (chain.length === 0 || level(mainStart) <= sixteenth) continue;
-      if (level(chainStart) >= level(mainStart)) continue;
+      if (chain.length === 0 || divisionOf(mainStart, ppq) !== undefined) continue;
+      if (divisionOf(chainStart, ppq) === undefined) continue;
       // The main notes end on a division no finer than the one the run starts on.
       const mains = at(mainStart);
       const ends = mains.map((i) => (notes[i] as TickNote).endTick);
