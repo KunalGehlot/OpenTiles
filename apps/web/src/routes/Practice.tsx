@@ -75,6 +75,7 @@ import { TouchInput } from '../input/touch-input';
 import { href, navigate } from '../lib/router';
 import { ListenBack } from '../practice/ListenBack';
 import { connectClickTrack, MetronomeControl } from '../practice/MetronomeControl';
+import { useCompactControls } from '../practice/compact';
 import { MicCalibration } from '../practice/MicCalibration';
 import { MidiLatencyCalibration } from '../practice/MidiLatencyCalibration';
 import { prepareSong } from '../practice/prepare';
@@ -570,6 +571,9 @@ function PracticeView({
   const [hands, setHands] = useState<HandFilter>(startHands);
   const handsInPiece = useMemo(() => new Set(song.notes.map((n) => n.hand)), [song]);
   const [tempo, setTempo] = useState(prefs.tempo);
+  const [clickVolume, setClickVolume] = useState(prefs.clickVolume);
+  // On a ⅓-width or short window the tempo, the metronome and the view switch are in Options.
+  const compact = useCompactControls();
   const [accompany, setAccompany] = useState(prefs.accompany);
   const [liveStats, setLiveStats] = useState(prefs.liveStats);
   const [overview, setOverview] = useState(prefs.overview);
@@ -856,9 +860,13 @@ function PracticeView({
     rendererRef.current = renderer;
     renderer.chordLabels = chordLabels.current;
     renderer.spelledNames = spelledNames.current;
-    const ro = new ResizeObserver(() => renderer.resize(wrap.clientWidth, wrap.clientHeight));
+    // Its height rounded down, not to the nearest pixel (clientHeight): the bars can be a
+    // fraction of a pixel tall (Large print), and half a pixel more canvas scrolled the page.
+    const fit = () =>
+      renderer.resize(wrap.clientWidth, Math.floor(wrap.getBoundingClientRect().height));
+    const ro = new ResizeObserver(fit);
     ro.observe(wrap);
-    renderer.resize(wrap.clientWidth, wrap.clientHeight);
+    fit();
     let raf = 0;
     const loop = () => {
       const t = session.frame();
@@ -867,7 +875,7 @@ function PracticeView({
     };
     raf = requestAnimationFrame(loop);
     const scheme = window.matchMedia('(prefers-color-scheme: dark)');
-    const onScheme = () => renderer.resize(wrap.clientWidth, wrap.clientHeight);
+    const onScheme = fit;
     scheme.addEventListener('change', onScheme);
     return () => {
       cancelAnimationFrame(raf);
@@ -1307,6 +1315,44 @@ function PracticeView({
   const lastShare =
     lastShares.length > 0 ? lastShares.reduce((a, b) => a + b, 0) / lastShares.length : null;
 
+  const metronomeControl = (
+    <MetronomeControl
+      session={session}
+      on={status.metronome}
+      volume={clickVolume}
+      onVolume={setClickVolume}
+    />
+  );
+  const tempoControl = (
+    <label className="tempo" title={t('Practice tempo')}>
+      <span className="tempo__label">{t('Tempo')}</span>
+      <input
+        type="range"
+        min={25}
+        max={150}
+        step={5}
+        value={Math.round(tempo * 100)}
+        onChange={(e) => {
+          const factor = Number(e.target.value) / 100;
+          setTempo(factor);
+          remember({ tempo: factor });
+          session.setTempo(factor);
+        }}
+      />
+      <span className="tempo__value">{Math.round(tempo * 100)} %</span>
+    </label>
+  );
+  const viewControl = drill ? null : (
+    <div className="session-controls__view">
+      <ViewToggle
+        view={view}
+        onChange={setView}
+        notation={shownNotation}
+        hasSheet={sheet !== undefined}
+      />
+    </div>
+  );
+
   return (
     <>
       <header className="bar session-bar">
@@ -1416,6 +1462,13 @@ function PracticeView({
             </button>
           )}
           <Popover label={t('Options')} icon={<SettingsIcon />}>
+            {compact && (
+              <div className="popover__practice" data-testid="compact-controls">
+                {viewControl}
+                {tempoControl}
+                {metronomeControl}
+              </div>
+            )}
             <label className="field">
               <span className="field__label">{t('Keyboard size')}</span>
               <select
@@ -1547,7 +1600,7 @@ function PracticeView({
           </Popover>
         </div>
       </header>
-      <div className="bar session-controls">
+      <div className="bar session-controls" data-compact={compact ? '' : undefined}>
         <div className="group">
           <div className="segmented" role="group" aria-label={t('Mode')}>
             {(
@@ -1629,7 +1682,7 @@ function PracticeView({
           )}
         </div>
         <div className="group">
-          <MetronomeControl session={session} on={status.metronome} volume={prefs.clickVolume} />
+          {!compact && metronomeControl}
           <button
             className="icon-only"
             aria-expanded={showLoop || status.loop !== null}
@@ -1649,33 +1702,8 @@ function PracticeView({
             <span className="btn-label">{t('Loop')}</span>
           </button>
         </div>
-        <label className="tempo" title={t('Practice tempo')}>
-          <span className="tempo__label">{t('Tempo')}</span>
-          <input
-            type="range"
-            min={25}
-            max={150}
-            step={5}
-            value={Math.round(tempo * 100)}
-            onChange={(e) => {
-              const factor = Number(e.target.value) / 100;
-              setTempo(factor);
-              remember({ tempo: factor });
-              session.setTempo(factor);
-            }}
-          />
-          <span className="tempo__value">{Math.round(tempo * 100)} %</span>
-        </label>
-        {!drill && (
-          <div className="session-controls__view">
-            <ViewToggle
-              view={view}
-              onChange={setView}
-              notation={shownNotation}
-              hasSheet={sheet !== undefined}
-            />
-          </div>
-        )}
+        {!compact && tempoControl}
+        {!compact && viewControl}
       </div>
       <div className="bar session-status">
         {firstTry && firstTry.judged > 0 && (

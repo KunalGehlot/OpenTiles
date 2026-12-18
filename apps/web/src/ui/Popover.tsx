@@ -37,7 +37,9 @@ export function Popover({
   const panelId = useId();
   // Lined up with its button, the panel may run past the window's edge: on a narrow window (⅓ of
   // an iPad) a button in the middle of a bar, or in a mirrored bar (left-handed layout), leaves no
-  // room on its side. Then it moves along until it fits, before it is painted.
+  // room on its side. Then it moves along until it fits, before it is painted. On a short window
+  // it ends above the window's bottom and scrolls inside (P5-09): under a tall bar (⅓ width, Large
+  // print) the stylesheet's limit alone would leave its last controls below the window.
   useLayoutEffect(() => {
     if (!open) return;
     const place = () => {
@@ -46,7 +48,10 @@ export function Popover({
       if (!p || !r) return;
       p.style.left = '';
       p.style.right = '';
+      p.style.maxHeight = '';
       const box = p.getBoundingClientRect();
+      const room = window.innerHeight - EDGE - box.top;
+      if (box.bottom > window.innerHeight - EDGE) p.style.maxHeight = `${Math.max(room, 96)}px`;
       const width = document.documentElement.clientWidth;
       const shift =
         box.right > width - EDGE ? width - EDGE - box.right : box.left < EDGE ? EDGE - box.left : 0;

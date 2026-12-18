@@ -1,5 +1,6 @@
-// Metronome toggle and click volume for the practice bar (PLAN.md P1-13).
-import { useState } from 'react';
+// Metronome toggle and click volume for the practice bar (PLAN.md P1-13), or for the Options panel
+// on a compact window (P5-09). The volume is the caller's state: the panel mounts its contents
+// only while it is open, so a volume kept here would start again from the visit's first value.
 import { Metronome } from 'lucide-react';
 import { unlockAudio } from '../audio/context';
 import { clickTrackFor } from '../audio/click-track';
@@ -18,14 +19,15 @@ export async function connectClickTrack(session: PracticeSession, volume?: numbe
 export function MetronomeControl({
   session,
   on,
-  volume: initialVolume = 0.5,
+  volume,
+  onVolume,
 }: {
   session: PracticeSession;
   on: boolean;
-  volume?: number;
+  /** The click volume, 0 to 1. */
+  volume: number;
+  onVolume: (volume: number) => void;
 }) {
-  const [volume, setVolume] = useState(initialVolume);
-
   const toggle = () => {
     // The choice applies and is remembered at once; the click sound joins as soon as the browser
     // starts audio, which may only happen from a gesture (Safari): this click is one.
@@ -60,7 +62,7 @@ export function MetronomeControl({
           value={Math.round(volume * 100)}
           onChange={(e) => {
             const v = Number(e.target.value) / 100;
-            setVolume(v);
+            onVolume(v);
             savePracticePrefs({ clickVolume: v });
             void connectClickTrack(session, v);
           }}

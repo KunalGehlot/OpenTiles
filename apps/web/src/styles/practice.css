@@ -984,3 +984,60 @@ html[data-left-handed] .bar .popover--start .popover__panel {
   font-weight: 600;
   text-align: center;
 }
+
+/* ---- Compact controls (P5-09, ADR 0029): on a ⅓-width or short window the view switch, the tempo
+   and the metronome lead the Options panel, with their names shown, one to a row. ---- */
+
+.popover__practice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+html .popover__practice .session-controls__view {
+  margin: 0;
+}
+
+.popover__practice .segmented {
+  display: flex;
+  width: 100%;
+}
+
+.popover__practice .segmented button {
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  padding-inline: 0.3rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.popover__practice .btn-label,
+.popover__practice .tempo__label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+}
+
+.popover__practice .tempo {
+  display: flex;
+  flex: none;
+  max-width: none;
+}
+
+.popover__practice .tempo input[type='range'],
+.popover__practice .metronome-control input[type='range'] {
+  flex: 1 1 auto;
+  width: 0;
+  min-width: 0;
+}
+
+.popover__practice .metronome-control {
+  display: flex;
+}
