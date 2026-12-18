@@ -136,6 +136,7 @@ and the device; a failure becomes a task at the top of the queue.
 | v0.6.4: "Sound paused" shows for Siri, a call, the lock screen, and clears after       | Both   | P5-09           | open                                 |
 | v0.6.4: unplug one of two keyboards with keys down: only its keys go dark              | App    | P5-09, P3-01    | open                                 |
 | v0.6.4: the four dark themes, and high contrast on each                                | Both   | P5-09           | open                                 |
+| v0.7.0: French throughout, at ⅓ width too; the menu beside the logo in French          | Both   | P2-14           | open                                 |
 | Frame time on an older iPad (falling notes, score, Player)                             | Both   | P4-11, P5-10    | open                                 |
 | The richer piano and the Player's room; stand mode                                     | Both   | P6-15, P6-17    | open                                 |
 | The Player over USB audio, and whether the microphone hears it                         | Safari | P6-13           | open                                 |
@@ -320,7 +321,9 @@ engines.
       language, German note names on the falling notes; a unit test fails on any untranslated string.
       Left: a native speaker's read-through. French added 2026-12-04: `i18n/fr.ts`, a French About
       page, Fixed-Do note names when the note-name setting follows the language; the legal pages
-      stay English and German, and French links go to the English ones.
+      stay English and German, and French links go to the English ones. Merged 2026-12-18 (#81):
+      a unit test keeps French typography's no-break spaces, and every page is checked at ⅓ iPad
+      width in French too.
 - [x] **P2-15** Accessibility: large print, high contrast, left-handed layout, keyboard shortcuts,
       Bluetooth foot-pedal page turn. Done: settings for large print, high contrast, left-handed controls, reduced motion, shortcuts list, pedal key; the pedal's chosen keys turn every page view (engraved pages, the learner's sheet, the sheet reader) along with the usual ones (`settings/pedal.ts`, 2026-10-17). The left-handed layout mirrors the practice bars (CSS on `data-left-handed`); since P5-19 their panels stay inside the window, where at ⅓ iPad width Options ran off the left edge.
 - [x] **P2-16** Licence scanner for third-party dependencies in CI.
@@ -1007,6 +1010,10 @@ Record the outcome as an ADR in `docs/adr/` and tick it here.
 
 ## Changelog
 
+- **2026-12-18** — From a contributor: French (#81, P2-14), with a no-break space fixed in the
+  right and wrong counts, a unit test for French typography and the ⅓-width check of every page in
+  French. Dependabot's minor and patch updates (#88). Both go out with the next release (v0.7.0);
+  the queue is unchanged.
 - **2026-12-05** — v0.6.4, a fix between queue items, correcting v0.6.3 (P5-09) after an audit of its
   two fixes and of the test suites. v0.6.3's page-clock fallback stopped listen and play-along runs
   when iPadOS gave the sound back, counted misses in the silence, could stop a run started straight

@@ -128,7 +128,8 @@ button.programme__play:hover:not(:disabled) {
 }
 
 /* The filter's three choices stay on the screen at 320 px in every language (a longer label such
-   as "Meine Bibliothek" would push them off): narrower padding there, never under a finger's width. */
+   as "Meine Bibliothek" or "Ma bibliothèque" would push them off): narrower padding there, and the
+   label may wrap inside its button, which never gets narrower than a finger. */
 @media (max-width: 400px) {
   .collection__tools .segmented {
     max-width: 100%;

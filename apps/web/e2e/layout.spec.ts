@@ -84,8 +84,8 @@ async function tapExpectedKey(page: Page): Promise<void> {
   await expect(stats).toContainText(`Step ${before + 1}/`);
 }
 
-for (const language of ['en', 'de']) {
-  // German labels run longer than the English ones (P2-14).
+for (const language of ['en', 'de', 'fr']) {
+  // German and French labels run longer than the English ones (P2-14).
   test(`every page fits a ⅓-width iPad window without sideways scrolling (${language})`, async ({
     page,
   }) => {
