@@ -152,11 +152,28 @@ test('pieces go into collections, which filter the library, are renamed and dele
   await expect(filter(page).getByRole('button')).toHaveText(['All pieces', 'EXAM 1', 'Recital 2']);
   await expect(filter(page).getByRole('button', { name: /^EXAM/ })).toBeFocused();
   await expect(page.locator('.library-item')).toHaveCount(1);
-  await expect(page.locator('.library-item')).toHaveCount(1);
+  // Saved as it was, the rename ends like Cancel: the focus is back on Rename, and a later change
+  // elsewhere does not pull it to the filter row.
+  await page.getByRole('button', { name: 'Rename collection' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Rename collection' })).toBeFocused();
+  await putIn(page, 'Bourree', 'Spring');
+  await expect(filter(page).getByRole('button', { name: /^Spring/ })).toBeVisible();
+  // The panel closed with Escape gives the focus back to its own button, and it stays there.
+  const panelButton = card(page, 'Bourree').getByRole('button', {
+    name: 'Collections for Bourree',
+  });
+  await expect(panelButton).toBeFocused();
+  await page.waitForTimeout(300);
+  await expect(panelButton).toBeFocused();
 
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Delete collection' }).click();
-  await expect(filter(page).getByRole('button')).toHaveText(['All pieces', 'Recital 2']);
+  await expect(filter(page).getByRole('button')).toHaveText([
+    'All pieces',
+    'Recital 2',
+    'Spring 1',
+  ]);
   await expect(page.locator('.library-item')).toHaveCount(2);
   await expect(filter(page).getByRole('button', { name: 'All pieces' })).toBeFocused();
 
@@ -164,7 +181,11 @@ test('pieces go into collections, which filter the library, are renamed and dele
   await card(page, 'Gavotte').getByRole('button', { name: 'Collections for Gavotte' }).click();
   await card(page, 'Gavotte').getByRole('checkbox', { name: 'Recital', exact: true }).uncheck();
   await page.keyboard.press('Escape');
-  await expect(filter(page).getByRole('button')).toHaveText(['All pieces', 'Recital 1']);
+  await expect(filter(page).getByRole('button')).toHaveText([
+    'All pieces',
+    'Recital 1',
+    'Spring 1',
+  ]);
   page.once('dialog', (d) => void d.accept());
   await card(page, 'Bourree').getByRole('button', { name: 'Delete' }).click();
   await expect(page.locator('.library-item')).toHaveCount(1);

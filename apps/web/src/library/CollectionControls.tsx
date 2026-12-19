@@ -31,9 +31,9 @@ export function CollectionFilter({
   onShow: (name: string | null) => void;
   /** Renames the shown collection and keeps it shown under its new name. */
   onRename: (from: string, to: string) => void;
-  /** Deletes the shown collection and shows the whole library. */
+  /** Deletes the shown collection, shows the whole library and moves the focus to the row. */
   onDelete: (name: string) => void;
-  /** Asks for the focus to go to the row once the page has been drawn with the change. */
+  /** After a rename, asks for the focus to go to the row once the page shows the new name. */
   onMoveFocus: () => void;
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -83,6 +83,11 @@ export function CollectionFilter({
                 to,
                 names.map((n) => n.name).filter((n) => !sameCollection(n, shown)),
               );
+              // Saved as it was: nothing changes, so it ends like Cancel, back on Rename.
+              if (name === shown) {
+                focusRename.current = true;
+                return;
+              }
               onMoveFocus();
               onRename(shown, name);
             }}
@@ -102,7 +107,6 @@ export function CollectionFilter({
                     }),
                   )
                 ) {
-                  onMoveFocus();
                   onDelete(shown);
                 }
               }}
@@ -154,6 +158,7 @@ export function CardCollections({
   names,
   shown,
   onMoveFocus,
+  onWrite,
   onError,
 }: {
   row: LibraryRow;
@@ -167,6 +172,8 @@ export function CardCollections({
    * (false) takes the request back when nothing changed.
    */
   onMoveFocus: (move: boolean) => void;
+  /** A write starts (the page's last error goes) or failed (the page says so). */
+  onWrite: () => void;
   onError: () => void;
 }) {
   const mine = collectionsOf(row);
@@ -185,6 +192,7 @@ export function CardCollections({
   const overrides = optimistic.base === base ? optimistic.checked : {};
   const set = (name: string, inside: boolean) => {
     setOptimistic({ base, checked: { ...overrides, [collectionKey(name)]: inside } });
+    onWrite();
     // Taken out of the collection shown, the card leaves the page with the focus in it.
     const leaves = !inside && shown !== null && sameCollection(shown, name);
     if (leaves) onMoveFocus(true);
