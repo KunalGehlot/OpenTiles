@@ -597,8 +597,8 @@ images, sounds or fonts, and credit the inspiration in [CREDITS.md](CREDITS.md).
       falling notes no longer scroll the page by a pixel. The page now stays still without the loop
       bar at ⅓ width and at 700×450, and with Large print at 1194×600 and 1180×521, in English,
       German and French. Still scrolling (ADR 0029): the Sheet at 375 px tall, Large print at
-      700×450 in German and French (and on a touch screen at ⅓ width in French), and the loop bar
-      on short windows.
+      700×450 in German and French (on a touch screen, and with some fonts in English too, and at
+      ⅓ width in French), and the loop bar on short windows.
       Left: the real-iPad checks in the [checklist](#ipad-device-checklist).
 - [ ] **P5-10** (human) Release gate: frame time on an older iPad, a MIDI keyboard on an iPad through
       the iPad app (Safari has no Web MIDI; Firefox confirmed working 2026-10-09), legal consultation (P2-18), trademark (the domain

@@ -69,14 +69,19 @@ take 157 px in English and 199 px in German and French (187 and 235 px on a touc
 and the Score too except on a touch screen in French (39 px); the Sheet then still scrolls at
 320×744 (11 to 19 px; 72 px on a touch screen in French) and at 700×450 (11 to 68 px).
 
+The GitHub runner's fonts wrap the bars a little more: there the Score with the loop bar at
+320×744 scrolls 3 px in German and French with a mouse, and 11 and 59 px on a touch screen, and
+with Large print on a touch screen English at 700×450 scrolls as German does (the Score 19, the
+Sheet 55 px).
+
 ## Consequences
 
 - Short and ⅓-width windows give the music 40 to 100 px more, and the page stays still in the
   cases above. The end-to-end tests check, in English, German and French, with and without Large
   print, with a mouse and on a touch screen: the falling notes, the Score and the Sheet at ⅓
   width, at 700×450 and (with Large print) at 1194×600 and 1180×521 keep the page still, the
-  cases measured above allowed by what was measured with a few pixels to spare, for the language
-  they were measured in; at ⅓ width without Large print, the bars' height, and the falling notes
+  cases measured above allowed, by pointer, the most measured in any language and font set with a
+  few pixels to spare; at ⅓ width without Large print, the bars' height, and the falling notes
   and the Score with the loop bar open; the Options panel (every moved control inside it and
   pressable, the panel inside the window, the page not growing when it opens); and the moved
   controls keeping their values.

@@ -238,25 +238,25 @@ const COMPACT_SIZES = {
   ],
 };
 /**
- * What the page may still scroll by, px, where the move is not enough (measured in ADR 0029 in
- * every engine, with macOS and Linux fonts), by language: with Large print in German and French
- * the Sheet at 700×450 (14 px), and with a touch screen's 44 px controls the Score and the Sheet
- * at 700×450 (25 and 61 px) and in French at 320×744 (14 and 50 px). Everything else is 0.
+ * What the page may still scroll by, px, where the move is not enough (ADR 0029), by pointer: the
+ * most measured in any language and with any of the font sets the tests run with (macOS, the
+ * Playwright Linux image, the GitHub runner), whose line wrapping differs. With a mouse, Large
+ * print at 700×450 leaves the Sheet 14 px and the loop bar at ⅓ width the Score 3 px; with a touch
+ * screen's 44 px controls, Large print at 700×450 leaves the Score 25 and the Sheet 61 px, at
+ * 320×744 the Score 14 and the Sheet 50 px, and the loop bar at ⅓ width the Score 59 px.
+ * Everything else is 0.
  */
 const COMPACT_STILL_SCROLLS: Record<'fine' | 'coarse', Record<string, number>> = {
   fine: {
-    'de 700×450 Large print Sheet': 24,
-    'fr 700×450 Large print Sheet': 24,
+    '700×450 Large print Sheet': 24,
+    '320×744 Score with the loop bar': 8,
   },
   coarse: {
-    'de 700×450 Large print Score': 32,
-    'de 700×450 Large print Sheet': 72,
-    'fr 700×450 Large print Score': 32,
-    'fr 700×450 Large print Sheet': 72,
-    'fr 320×744 Large print Score': 24,
-    'fr 320×744 Large print Sheet': 64,
-    // With the loop bar open at ⅓ width (the Score by 39 px).
-    'fr 320×744 Score with the loop bar': 48,
+    '700×450 Large print Score': 32,
+    '700×450 Large print Sheet': 72,
+    '320×744 Large print Score': 24,
+    '320×744 Large print Sheet': 64,
+    '320×744 Score with the loop bar': 72,
   },
 };
 
@@ -327,9 +327,7 @@ for (const language of ['en', 'de', 'fr']) {
               message: `${label} ${name}: the page scrolls`,
               timeout: 5_000,
             })
-            .toBeLessThanOrEqual(
-              COMPACT_STILL_SCROLLS[pointer][`${language} ${label} ${name}`] ?? 0,
-            );
+            .toBeLessThanOrEqual(COMPACT_STILL_SCROLLS[pointer][`${label} ${name}`] ?? 0);
           softly(await popoverProblems(page), `${label} ${name} Options`).toEqual([]);
         }
         if (size.width < 400 && !largePrint) {
@@ -349,9 +347,7 @@ for (const language of ['en', 'de', 'fr']) {
           for (const view of [1, 0]) {
             await showView(page, names, view);
             const most =
-              COMPACT_STILL_SCROLLS[pointer][
-                `${language} ${label} ${VIEWS[view]} with the loop bar`
-              ] ?? 0;
+              COMPACT_STILL_SCROLLS[pointer][`${label} ${VIEWS[view]} with the loop bar`] ?? 0;
             await softly
               .poll(() => pageScroll(page), {
                 message: `${label} ${VIEWS[view]} with the loop bar: the page scrolls`,
