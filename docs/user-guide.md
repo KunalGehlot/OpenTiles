@@ -330,6 +330,21 @@ with commas between them, that the library's search finds the piece by. Change w
 
 To delete a piece, open **My library** and use **Delete** on its card. Its sheet music goes with it.
 
+### Preview and collections
+
+**Preview** on a card shows a piece before you open it: its key (both keys it could be, such as
+"C major or A minor", when the file does not say), time signature, tempo, number of bars, length,
+which hands play, its range, a picture of its notes, its sheet music, tags and collections, and
+your best result so far, with **Practise** and **Listen**. Escape closes it.
+
+**Collections** on a card puts the piece in your own groups, such as "This week" or "Recital": tick
+a collection, or type a new name and press **Add**. A piece can be in several. Once you have a
+collection, a row above your pieces shows **All pieces** or one collection at a time; with a
+collection shown you can use **Rename collection** or **Delete collection** (its pieces stay in your
+library). Names that differ only in capitals are one collection. Collections stay on this device and
+go only into your encrypted backup; they cannot be shared. Restoring a backup adds its collections
+to the pieces you already have, so one you have since removed from a piece comes back.
+
 ### Sheet music PDFs
 
 Sites that offer a piece as a PDF usually offer a MIDI file of the same name. Pick both together, or

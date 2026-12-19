@@ -31,6 +31,7 @@ import {
 } from '@opentiles/vault';
 import type { Song } from '@opentiles/song-model';
 import { asSheetAttachment, isDeviceSetting } from '../backup/backup';
+import { cleanCollections, collectionNames, joinedTo } from '../library/collections';
 import { reloadAppSettings } from '../settings/store';
 import { createPasskey, getPasskey } from './webauthn';
 import { db } from '../storage/db';
@@ -165,6 +166,8 @@ function librarySignature(row: LibraryRow): string {
     // Likewise for pieces whose notes were updated (P5-13): a file read again by today's importers
     // changes only the song, which is too large to compare on every sync.
     ...(row.updatedAt !== undefined ? [{ updatedAt: row.updatedAt }] : []),
+    // And for pieces in the learner's collections (P5-08), which change without the files.
+    ...(row.collections && row.collections.length > 0 ? [{ collections: row.collections }] : []),
   ]);
 }
 
@@ -447,8 +450,17 @@ export class SyncController {
     }
     const d = r.data as Record<string, unknown> | null;
     if (!isObj(d) || typeof d.title !== 'string' || !(d.bytes instanceof Uint8Array)) return;
-    // The record replaces the local item, sheet music included (ADR 0018).
+    // The record replaces the local item, sheet music and collections included (ADR 0018, 0030).
     const sheet = asSheetAttachment(d.sheet);
+    // Spelt like the collections already here, so "recital" joins "Recital".
+    const incoming = cleanCollections(d.collections);
+    const collections =
+      incoming.length > 0
+        ? joinedTo(
+            incoming,
+            collectionNames(await db.library.toArray()).map((c) => c.name),
+          )
+        : [];
     const item: LibraryItem = {
       title: d.title,
       fileName: String(d.fileName ?? ''),
@@ -457,6 +469,7 @@ export class SyncController {
       song: d.song as Song,
       settings: (d.settings ?? { transpose: 0, swapHands: false }) as LibraryItem['settings'],
       tags: Array.isArray(d.tags) ? (d.tags as string[]) : [],
+      ...(collections.length > 0 ? { collections } : {}),
       addedAt: typeof d.addedAt === 'number' ? d.addedAt : Date.now(),
       ...(typeof d.updatedAt === 'number' ? { updatedAt: d.updatedAt } : {}),
       ...(sheet ? { sheet } : {}),

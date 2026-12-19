@@ -53,7 +53,7 @@ they arrive.
 
 **Now**
 
-1. **P5-08** Library preview before opening, and collections.
+1. **P4-19** A choice of audio output device for this device's piano (where the browser offers it).
 
 **Alongside** (built by a contributor)
 
@@ -64,13 +64,12 @@ they arrive.
 
 **Next**
 
-2. **P4-19** A choice of audio output device for this device's piano (where the browser offers it).
+2. **P5-06** Free play with recording and listen-back (needs an ADR and the lawyer's answer, P2-18).
 
 **Later** (in this order unless the maintainer reorders it)
 
-3. **P5-06** Free play with recording and listen-back (needs an ADR and the lawyer's answer, P2-18).
-4. **P3-03** Encrypted sync goes live (needs the open decisions below and EU storage).
-5. **P4-05** Teacher features, **P4-03** courses, **P4-01** optical music recognition.
+3. **P3-03** Encrypted sync goes live (needs the open decisions below and EU storage).
+4. **P4-05** Teacher features, **P4-03** courses, **P4-01** optical music recognition.
 
 **Waiting on the maintainer** (no code until they act or decide)
 
@@ -138,6 +137,7 @@ and the device; a failure becomes a task at the top of the queue.
 | v0.8.0: a rhythm drill counted in and judged on time; accidentals drawn and asked for  | Both   | P5-05           | open                                 |
 | v0.9.0: at ⅓ width and short: tempo, metronome and view in Options; the page stays     | Both   | P5-09           | open                                 |
 | v0.9.0: Safari on an iPad mini sideways with Large print: are the controls in Options? | Both   | P5-09           | open                                 |
+| v0.10.0: a library piece's preview; collections made, shown, renamed, in a backup      | Both   | P5-08           | open                                 |
 | Frame time on an older iPad (falling notes, score, Player)                             | Both   | P4-11, P5-10    | open                                 |
 | The richer piano and the Player's room; stand mode                                     | Both   | P6-15, P6-17    | open                                 |
 | The Player over USB audio, and whether the microphone hears it                         | Safari | P6-13           | open                                 |
@@ -157,7 +157,7 @@ Each phase ends at a gate. If a gate fails, re-plan before continuing.
 | 2 — Catalogue and breadth | Built; 81 verified pieces of 150; the legal consultation is open         | **G2 Public beta:** legal guardrails all met, device lab passes                                      |
 | 3 — v1.0                  | The iPad app is released for self-signing (v0.1.0); App Store, sync open | **G3 v1.0 release:** the definition of success in spec §1 holds                                      |
 | 4 — After v1.0            | Several features built early; the rest is in the queue                   | —                                                                                                    |
-| 5 — Release polish        | Built, but for free play (P5-06) and collections (P5-08)                 | The release gate (P5-10)                                                                             |
+| 5 — Release polish        | Built, but for free play (P5-06)                                         | The release gate (P5-10)                                                                             |
 | 6 — The Player            | Built; the maintainer's checks are open                                  | The maintainer's checks (P6-13)                                                                      |
 | 7 — Chord drills          | Chords and scales built 2026-10-23                                       | The maintainer plays it and approves it (P7-13)                                                      |
 
@@ -554,7 +554,16 @@ images, sounds or fonts, and credit the inspiration in [CREDITS.md](CREDITS.md).
       run; tap a bar to go there, drag to loop bars, a handle on each end of the loop that also
       moves with the arrow keys). It uses the session's own loop and seek, so the loop controls,
       the canvas drag and the strip always agree. Hidden in short landscape windows.
-- [ ] **P5-08** (APP) Library preview before opening and collections.
+- [x] **P5-08** (APP) Library preview before opening and collections. Done (2026-12-19, v0.10.0,
+      ADR 0030): **Preview** on a library card shows the piece's key, time signature, tempo, bars,
+      length, hands, range, a picture of its notes, its sheet music, tags and collections and the
+      learner's best result, with Practise and Listen, from the row the library already holds (no
+      engraver, PDF or sound loaded). Collections are names the learner keeps on each piece like
+      its tags: made and changed from a card's **Collections** panel, shown one at a time above the
+      pieces, renamed or deleted there; kept in the piece's encrypted backup record (older
+      versions ignore them) and joined to a piece already on the device on restore. No export,
+      share or link of a collection. Left: the real-iPad checks in the
+      [checklist](#ipad-device-checklist).
 - [x] **P5-09** (APP) Smoothness pass, reviewed together in the maintainer's dark-mode Chrome: home to
       playing in two clicks, one transport bar, route and panel transitions, 44 px touch targets on
       coarse pointers, a manual light/dark switch, a refreshed logo, Detector Lab polish.
@@ -1043,6 +1052,11 @@ Record the outcome as an ADR in `docs/adr/` and tick it here.
 
 ## Changelog
 
+- **2026-12-19** — v0.10.0, the library preview and collections (P5-08; ADR 0030). A library card
+  previews its piece before it opens (key, time signature, tempo, bars, length, hands, range, a
+  picture of its notes, the best result) without loading the engraver, the PDF or sounds; pieces
+  go into the learner's own collections, which show part of the library, are renamed or deleted,
+  and travel only inside the encrypted backup. P4-19 is Now and P5-06 Next.
 - **2026-12-18** — v0.9.0, compact practice controls (P5-09; ADR 0029). On a ⅓-width or short
   window, with Large print as well, the tempo, the metronome and the view switch move from the
   practice bar to the top of Options, so the falling notes and the score keep the room and the page

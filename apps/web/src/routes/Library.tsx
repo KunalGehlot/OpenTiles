@@ -13,6 +13,16 @@ import { DEFAULT_SETTINGS } from '../lib/import-settings';
 import { href } from '../lib/router';
 import { matchesQuery } from '../catalogue/search';
 import { AddNotesButton } from '../library/AddNotesButton';
+import { CardCollections, CollectionFilter } from '../library/CollectionControls';
+import {
+  collectionNames,
+  collectionsOf,
+  deleteCollection,
+  isIn,
+  renameCollection,
+  sameCollection,
+} from '../library/collections';
+import { PreviewButton } from '../library/PiecePreview';
 import { listenInPlayer } from '../player/listen';
 import { ImportReview } from '../library/ImportReview';
 import { planImport } from '../library/pairing';
@@ -100,11 +110,52 @@ const ACCEPT = [...SUPPORTED_EXTENSIONS, ...AUDIO_EXTENSIONS, '.pdf', 'applicati
 export function Library() {
   const items = useLiveQuery(() => db.library.orderBy('addedAt').reverse().toArray(), []);
   const [query, setQuery] = useState('');
-  const visible = (items ?? []).filter((i) =>
-    matchesQuery(
-      { title: `${i.title} ${i.fileName} ${i.sheet?.fileName ?? ''}`, tags: i.tags },
-      query,
-    ),
+  // The collection shown (P5-08), or the whole library; kept here, never in the address.
+  const [shownCollection, setShownCollection] = useState<string | null>(null);
+  const collections = collectionNames(items ?? []);
+  const shown =
+    shownCollection === null
+      ? null
+      : (collections.find((c) => sameCollection(c.name, shownCollection))?.name ?? null);
+  // A collection being renamed is shown under its new name before the rows have it.
+  const renamingTo = useRef<string | null>(null);
+  // When the collection shown is gone (its last piece taken out or deleted), the page goes back
+  // to the whole library for good, rather than show it again if a collection of that name comes.
+  useEffect(() => {
+    if (items === undefined || shownCollection === null) return;
+    const renaming =
+      renamingTo.current !== null && sameCollection(renamingTo.current, shownCollection);
+    if (shown !== null) {
+      // The rows have the new name: the rename is done.
+      if (renaming) renamingTo.current = null;
+      return;
+    }
+    if (!renaming) setShownCollection(null);
+  }, [items, shown, shownCollection]);
+  // After a rename, a delete or a card leaving the collection shown, the focus goes to the
+  // filter row's pressed button once the page shows the change (the heading when the row is gone).
+  const focusFilter = useRef(false);
+  const piecesHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!focusFilter.current || renamingTo.current !== null) return;
+    focusFilter.current = false;
+    const chip = document.querySelector<HTMLButtonElement>(
+      '.collection-filter button[aria-pressed="true"]',
+    );
+    (chip ?? piecesHeading.current)?.focus();
+  });
+  const [collectionError, setCollectionError] = useState<string | null>(null);
+  // A later change that the library stores clears the line.
+  useEffect(() => setCollectionError(null), [items]);
+  const collectionFailed = () =>
+    setCollectionError(t('The collection could not be changed on this device.'));
+  const visible = (items ?? []).filter(
+    (i) =>
+      (shown === null || isIn(i, shown)) &&
+      matchesQuery(
+        { title: `${i.title} ${i.fileName} ${i.sheet?.fileName ?? ''}`, tags: i.tags },
+        query,
+      ),
   );
   const [rightsConfirmed, setRightsConfirmed] = useState<boolean | null>(null);
   /** What to do once the learner confirms their rights: open the picker, or take dropped files. */
@@ -500,7 +551,9 @@ export function Library() {
         />
       )}
 
-      <h2>{t('Pieces')}</h2>
+      <h2 ref={piecesHeading} tabIndex={-1}>
+        {t('Pieces')}
+      </h2>
       {items && items.length > 1 && (
         <SearchBox
           value={query}
@@ -508,6 +561,39 @@ export function Library() {
           label={t('Search your library')}
           placeholder={t('Search by title, file name or tag')}
         />
+      )}
+      <CollectionFilter
+        names={collections}
+        shown={shown}
+        onShow={setShownCollection}
+        onRename={(from, to) => {
+          setCollectionError(null);
+          renamingTo.current = to;
+          setShownCollection(to);
+          renameCollection(from, to).catch(() => {
+            renamingTo.current = null;
+            setShownCollection(from);
+            collectionFailed();
+          });
+        }}
+        onDelete={(name) => {
+          setCollectionError(null);
+          deleteCollection(name).then(
+            () => setShownCollection(null),
+            () => {
+              focusFilter.current = false;
+              collectionFailed();
+            },
+          );
+        }}
+        onMoveFocus={() => {
+          focusFilter.current = true;
+        }}
+      />
+      {collectionError && (
+        <p className="error" role="alert">
+          {collectionError}
+        </p>
       )}
       {items && items.length > 1 && query.trim() !== '' && visible.length === 0 && (
         <p className="muted" role="status">
@@ -530,6 +616,12 @@ export function Library() {
           <LibraryCard
             key={item.id}
             item={item}
+            collections={collections.map((c) => c.name)}
+            shownCollection={shown}
+            onMoveFocus={(move) => {
+              focusFilter.current = move;
+            }}
+            onCollectionError={collectionFailed}
             error={cardError && cardError.id === item.id ? cardError.message : null}
             onChooseSheet={chooseSheet}
           />
@@ -541,10 +633,20 @@ export function Library() {
 
 function LibraryCard({
   item,
+  collections,
+  shownCollection,
+  onMoveFocus,
+  onCollectionError,
   error,
   onChooseSheet,
 }: {
   item: LibraryRow;
+  /** Every collection in the library. */
+  collections: string[];
+  /** The collection the page shows, or null. */
+  shownCollection: string | null;
+  onMoveFocus: (move: boolean) => void;
+  onCollectionError: () => void;
   error: string | null;
   onChooseSheet: (id: number) => void;
 }) {
@@ -569,6 +671,11 @@ function LibraryCard({
           </span>
           {item.tags.length > 0 && (
             <span className="muted library-item__tags">{item.tags.join(' · ')}</span>
+          )}
+          {collectionsOf(item).length > 0 && (
+            <span className="muted library-item__collections">
+              {t('In {names}', { names: collectionsOf(item).join(' · ') })}
+            </span>
           )}
         </div>
       </div>
@@ -600,6 +707,15 @@ function LibraryCard({
             <UpdateNotesButton item={{ ...item, id }} />
           </>
         )}
+        <PreviewButton row={item} id={id} onListen={() => void listenInPlayer(`library:${id}`)} />
+        <CardCollections
+          row={item}
+          id={id}
+          names={collections}
+          shown={shownCollection}
+          onMoveFocus={onMoveFocus}
+          onError={onCollectionError}
+        />
         <button
           className="danger quiet"
           onClick={() => {
