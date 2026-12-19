@@ -1,7 +1,64 @@
 // Shared waits for the practice screen, so a test acts on what the app has really done and never on
 // a page that only looks ready.
 import { expect } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+
+/**
+ * Whether the practice controls should be compact in this window (P5-09, ADR 0029): at most 30 rem
+ * wide or 32.5 rem tall, in rem of the page's root size (Large print raises it).
+ */
+export function compactWindow(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    return window.innerWidth <= 30 * rem || window.innerHeight <= 32.5 * rem;
+  });
+}
+
+/** The practice screen's Options button, in any language (its settings icon). */
+export function optionsButton(page: Page): Locator {
+  return page.locator('.session-bar .popover > button:has(svg.lucide-settings)');
+}
+
+/**
+ * Where the tempo, the metronome and the view switch are: the practice bar, or on a compact
+ * window the Options panel, which this opens. Waits until the screen has placed them for the
+ * window's size, so a resize just before is safe.
+ */
+export async function practiceControls(page: Page): Promise<Locator> {
+  const bar = page.locator('.session-controls');
+  await expect(bar).toBeVisible();
+  if (!(await compactWindow(page))) {
+    await expect(bar).not.toHaveAttribute('data-compact');
+    return bar;
+  }
+  await expect(bar).toHaveAttribute('data-compact', '');
+  const options = optionsButton(page);
+  // By the button, not the panel: a closed panel stays on the page while it fades out.
+  if ((await options.getAttribute('aria-expanded')) !== 'true') {
+    await expect(page.locator('.popover__panel--leaving')).toHaveCount(0);
+    await options.click();
+  }
+  const panel = page
+    .locator('.popover__panel:not(.popover__panel--leaving)')
+    .getByTestId('compact-controls');
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+/** Closes the Options panel if it is open, and waits until it has faded out. */
+export async function closeOptions(page: Page): Promise<void> {
+  const options = optionsButton(page);
+  if ((await options.getAttribute('aria-expanded')) === 'true') await options.click();
+  await expect(options).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.popover__panel')).toHaveCount(0);
+}
+
+/** Chooses a view (Falling notes, Score or Sheet) wherever the switch is, then closes Options. */
+export async function chooseView(page: Page, view: string): Promise<void> {
+  const controls = await practiceControls(page);
+  await controls.getByRole('group', { name: 'View' }).getByRole('button', { name: view }).click();
+  await closeOptions(page);
+}
 
 /**
  * Waits until the practice screen takes keys. "Step 1/" is on the screen one commit before the

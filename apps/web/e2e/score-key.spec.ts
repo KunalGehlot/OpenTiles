@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { chooseView } from './practice-helpers';
 
 // The scrolling score keeps its clefs and key signature in view (issue #75, PLAN.md P1-15): once
 // the opening has scrolled away, a header pinned at the left edge shows them as Verovio drew them.
@@ -7,7 +8,8 @@ import type { Page } from '@playwright/test';
 
 async function openScore(page: Page): Promise<void> {
   await page.goto('./#/practice/catalogue/hall-of-the-mountain-king');
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Score' }).click();
+  // In Options at a third of an iPad (P5-09).
+  await chooseView(page, 'Score');
   await expect(page.locator('[data-testid="score-strip"] > svg')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('score-cursor')).toBeVisible();
 }

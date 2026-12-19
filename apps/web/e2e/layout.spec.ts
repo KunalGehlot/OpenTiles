@@ -2,12 +2,20 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { scorePdf } from '../../../packages/sheet/test/fixtures';
 import type { FixtureBar } from '../../../packages/sheet/test/fixtures';
-import { practiceReady } from './practice-helpers';
+import {
+  chooseView,
+  closeOptions,
+  optionsButton,
+  practiceControls,
+  practiceReady,
+} from './practice-helpers';
 
 // Safari checklist (spec §5, PLAN.md P1-27): iPad Split View and Slide Over at ⅓ width, phones,
 // and rotation. Real iPads are still checked by hand before each release.
 
 const SPLIT_VIEW_THIRD = { width: 320, height: 768 };
+/** The view switch's name in each language. */
+const viewName: Record<string, string> = { en: 'View', de: 'Ansicht', fr: 'Affichage' };
 
 interface Layout {
   pageWidth: number;
@@ -144,7 +152,6 @@ test('practice is usable at ⅓ iPad width', async ({ page }) => {
     'Both',
     'Right',
     'Restart',
-    'Metronome',
     'Loop',
     'Use microphone',
     'Options',
@@ -155,7 +162,19 @@ test('practice is usable at ⅓ iPad width', async ({ page }) => {
     expect((box?.x ?? 0) + (box?.width ?? 0), name).toBeLessThanOrEqual(layout.viewportWidth);
     expect(box?.x ?? -1, name).toBeGreaterThanOrEqual(0);
   }
-  await expect(page.getByRole('slider')).toBeVisible();
+  // The tempo, the metronome and the view switch are in Options at this width (P5-09).
+  const controls = await practiceControls(page);
+  for (const control of [
+    controls.getByRole('button', { name: 'Metronome', exact: true }),
+    controls.getByRole('slider'),
+    controls.getByRole('button', { name: 'Score' }),
+  ]) {
+    const box = await control.boundingBox();
+    expect(box).not.toBeNull();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(layout.viewportWidth);
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+  }
+  await closeOptions(page);
   await tapExpectedKey(page);
 });
 
@@ -200,6 +219,207 @@ for (const language of ['en', 'de', 'fr']) {
     }
   });
 }
+
+// P5-09 (ADR 0029): on a ⅓-width or short window the tempo, the metronome and the view switch
+// leave the practice bar for Options, so neither the falling notes nor the score need the page to
+// scroll: upright ⅓ widths, a short landscape window, and with Large print the Stage Manager sizes.
+const COMPACT_SIZES = {
+  plain: [
+    { width: 320, height: 744 },
+    { width: 375, height: 834 },
+    { width: 700, height: 450 },
+  ],
+  largePrint: [
+    { width: 320, height: 744 },
+    { width: 375, height: 834 },
+    { width: 700, height: 450 },
+    { width: 1194, height: 600 },
+    { width: 1180, height: 521 },
+  ],
+};
+/**
+ * What the page may still scroll by, px, where the move is not enough (ADR 0029), by pointer: the
+ * most measured in any language and with any of the font sets the tests run with (macOS, the
+ * Playwright Linux image, the GitHub runner), whose line wrapping differs. With a mouse, Large
+ * print at 700×450 leaves the Sheet 14 px and the loop bar at ⅓ width the Score 3 px; with a touch
+ * screen's 44 px controls, Large print at 700×450 leaves the Score 25 and the Sheet 61 px, at
+ * 320×744 the Score 14 and the Sheet 50 px, and the loop bar at ⅓ width the Score 59 px.
+ * Everything else is 0.
+ */
+const COMPACT_STILL_SCROLLS: Record<'fine' | 'coarse', Record<string, number>> = {
+  fine: {
+    '700×450 Large print Sheet': 24,
+    '320×744 Score with the loop bar': 8,
+  },
+  coarse: {
+    '700×450 Large print Score': 32,
+    '700×450 Large print Sheet': 72,
+    '320×744 Large print Score': 24,
+    '320×744 Large print Sheet': 64,
+    '320×744 Score with the loop bar': 72,
+  },
+};
+
+const VIEWS = ['Falling notes', 'Score', 'Sheet'] as const;
+
+/** Shows a view wherever its switch is, and waits until its score is drawn. */
+async function showView(page: Page, names: string[], view: number): Promise<void> {
+  const controls = await practiceControls(page);
+  await controls.getByRole('button', { name: names[view], exact: true }).click();
+  await closeOptions(page);
+  if (view === 0) return;
+  const panel = page.locator(view === 1 ? '.ot-score-panel.scroll' : '.ot-score-panel.page');
+  await expect(panel.locator('[data-testid="score-strip"] > svg')).toBeAttached({
+    timeout: 20_000,
+  });
+}
+
+const pageScroll = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+
+for (const language of ['en', 'de', 'fr']) {
+  for (const largePrint of [false, true]) {
+    const print = largePrint ? 'Large print' : 'plain';
+    test(`the tempo, the metronome and the view switch move into Options at ⅓ width and on short windows (${language}, ${print}, P5-09)`, async ({
+      page,
+    }) => {
+      test.setTimeout(180_000);
+      await page.addInitScript(
+        ([lang, large]) => {
+          localStorage.setItem(
+            'opentiles:setting:app',
+            JSON.stringify({ language: lang, largePrint: large }),
+          );
+        },
+        [language, largePrint] as const,
+      );
+      await page.goto('./#/practice/catalogue/hall-of-the-mountain-king');
+      await expect(page.locator('canvas')).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      const softly = expect.configure({ soft: true });
+      const bar = page.locator('.session-controls');
+      const loop = bar.locator('button:has(svg.lucide-repeat)');
+      // A touch screen's controls are 44 px tall, so its bars take more of the window.
+      const pointer = (await page.evaluate(() => matchMedia('(pointer: coarse)').matches))
+        ? 'coarse'
+        : 'fine';
+      // The views' names in this language, from the switch while it is still in the bar.
+      await expect(bar).not.toHaveAttribute('data-compact');
+      const names = await bar
+        .locator('.session-controls__view button .btn-label')
+        .allTextContents();
+      expect(names).toHaveLength(3);
+      for (const [index, size] of (largePrint
+        ? COMPACT_SIZES.largePrint
+        : COMPACT_SIZES.plain
+      ).entries()) {
+        await page.setViewportSize(size);
+        const label = `${size.width}×${size.height}${largePrint ? ' Large print' : ''}`;
+        await expect(bar).toHaveAttribute('data-compact', '');
+        // Only the mode and the hands are left as groups in the bar.
+        softly(await bar.locator('.tempo, .metronome-control, [role="group"]').count(), label).toBe(
+          2,
+        );
+        for (const [view, name] of VIEWS.entries()) {
+          await showView(page, names, view);
+          await softly
+            .poll(() => pageScroll(page), {
+              message: `${label} ${name}: the page scrolls`,
+              timeout: 5_000,
+            })
+            .toBeLessThanOrEqual(COMPACT_STILL_SCROLLS[pointer][`${label} ${name}`] ?? 0);
+          softly(await popoverProblems(page), `${label} ${name} Options`).toEqual([]);
+        }
+        if (size.width < 400 && !largePrint) {
+          // At ⅓ width the bars leave most of the window to the music, and the falling notes and
+          // the score keep the page still with the loop bar open too.
+          const bars = await page.evaluate(() =>
+            [...document.querySelectorAll('.bar')].reduce(
+              (sum, b) => sum + b.getBoundingClientRect().height,
+              0,
+            ),
+          );
+          softly(bars, `${label}: the bars' height`).toBeLessThanOrEqual(
+            size.height * (pointer === 'coarse' ? 0.33 : 0.28),
+          );
+          await loop.click();
+          await expect(page.locator('.section-bar')).toBeVisible();
+          for (const view of [1, 0]) {
+            await showView(page, names, view);
+            const most =
+              COMPACT_STILL_SCROLLS[pointer][`${label} ${VIEWS[view]} with the loop bar`] ?? 0;
+            await softly
+              .poll(() => pageScroll(page), {
+                message: `${label} ${VIEWS[view]} with the loop bar: the page scrolls`,
+                timeout: 5_000,
+              })
+              .toBeLessThanOrEqual(most);
+          }
+          await loop.click();
+          await expect(page.locator('.section-bar')).toBeHidden();
+        }
+        if (index > 0) continue;
+        // The moved controls work from Options and keep their values when it opens again.
+        let controls = await practiceControls(page);
+        await controls.getByRole('slider').first().fill('80');
+        await expect(controls.locator('.tempo__value')).toHaveText('80 %');
+        const metronome = controls.locator('.metronome-control > button');
+        await metronome.click();
+        await expect(metronome).toHaveAttribute('aria-pressed', 'true');
+        await controls.locator('.metronome-volume').fill('20');
+        await closeOptions(page);
+        controls = await practiceControls(page);
+        await expect(controls.locator('.tempo__value')).toHaveText('80 %');
+        await expect(controls.locator('.metronome-volume')).toHaveValue('20');
+        await controls.locator('.metronome-control > button').click();
+        await closeOptions(page);
+      }
+      // A full-screen iPad, either way up, keeps them in the bar, with the tempo chosen in Options.
+      for (const size of [
+        { width: 834, height: 1194 },
+        { width: 1194, height: 834 },
+      ]) {
+        await page.setViewportSize(size);
+        await expect(bar).not.toHaveAttribute('data-compact');
+        await expect(bar.locator('.tempo__value')).toHaveText('80 %');
+        await expect(bar.getByRole('group', { name: viewName[language] })).toBeVisible();
+      }
+    });
+  }
+}
+
+test('Options keeps its place inside while the screen changes under it (P5-09)', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('opentiles:setting:app', JSON.stringify({ largePrint: true }));
+  });
+  // A third of the width with Large print: the header is tall, so the panel is capped to end
+  // above the window's bottom (its own limit, not the stylesheet's) and scrolls inside.
+  await page.setViewportSize({ width: 320, height: 600 });
+  await page.goto('./#/practice/catalogue/ode-to-joy');
+  await expect(page.locator('canvas')).toBeVisible();
+  await page.getByRole('button', { name: 'Right', exact: true }).click();
+  await practiceReady(page);
+  await optionsButton(page).click();
+  const panel = page.locator('.popover__panel');
+  await expect(panel).toBeVisible();
+  await expect.poll(() => panel.evaluate((p) => p.style.maxHeight)).not.toBe('');
+  // The learner scrolls down to the last setting. Lifting the cap to measure scrolled a panel back
+  // only from near its end, so that is where the place is checked.
+  const scrolled = await panel.evaluate((p) => {
+    p.scrollTop = p.scrollHeight;
+    return p.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+  // The window reports a resize and a note is played (E4, the first): the panel is placed again
+  // and the screen draws again, and the learner stays where they were in it.
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+  await page.keyboard.press('KeyD');
+  await expect(page.locator('.stats')).toContainText('Step 2/');
+  await expect(panel).toBeVisible();
+  expect(Math.abs((await panel.evaluate((p) => p.scrollTop)) - scrolled)).toBeLessThanOrEqual(1);
+});
 
 test('practice survives rotation and resizing', async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
@@ -294,6 +514,19 @@ const IPAD_SIZES = [
   { width: 320, height: 744 }, // ⅓ of an iPad mini in landscape
   { width: 375, height: 834 }, // ⅓ of an iPad Pro 11" in landscape
 ];
+
+/**
+ * Crowded sizes the page still scrolls at after the move (ADR 0029): all but a full-screen iPad,
+ * once the safe-area insets are added (1194×600 by 19 px).
+ */
+const CROWDED_STILL_SCROLLS = new Set([
+  '1194×600',
+  '1180×521',
+  '320×744',
+  '375×834',
+  '375×600',
+  '700×450',
+]);
 
 /** Stage Manager windows, only for the crowded variant. */
 const CROWDED_SIZES = [...IPAD_SIZES, { width: 375, height: 600 }, { width: 700, height: 450 }];
@@ -403,10 +636,15 @@ function layoutProblems(
 
 /** Opens Options and checks five points inside its panel are the panel's own. */
 async function popoverProblems(page: Page): Promise<string[]> {
-  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  const scrolled = await page.evaluate(() => document.documentElement.scrollHeight);
+  await optionsButton(page).click();
   const panel = page.locator('.popover__panel');
   await expect(panel).toBeVisible();
-  const problems = await panel.evaluate((p) => {
+  // Measured once it has opened: while it fades in it is drawn a little smaller and higher.
+  await panel.evaluate((p) =>
+    Promise.all(p.getAnimations().map((a) => a.finished.catch(() => undefined))),
+  );
+  const problems = await panel.evaluate((p, scrolled) => {
     const r = p.getBoundingClientRect();
     const misses: string[] = [];
     for (const [fx, fy] of [
@@ -424,8 +662,34 @@ async function popoverProblems(page: Page): Promise<string[]> {
           `Options at ${fx},${fy} hits ${hit ? `${hit.tagName}.${String(hit.className).slice(0, 30)}` : 'nothing'}`,
         );
     }
+    // The whole panel is inside the window (it scrolls inside itself on a short one), and opening
+    // it does not make the page scroll (P5-09).
+    if (r.bottom > window.innerHeight + 0.5) {
+      misses.push(`Options ends at ${Math.round(r.bottom)} > ${window.innerHeight}`);
+    }
+    if (r.left < -0.5 || r.right > window.innerWidth + 0.5) {
+      misses.push(`Options runs from ${Math.round(r.left)} to ${Math.round(r.right)}`);
+    }
+    if (document.documentElement.scrollHeight > scrolled + 0.5) {
+      misses.push(`the page grows to ${document.documentElement.scrollHeight} with Options open`);
+    }
+    // On a compact window every moved control can be reached and pressed.
+    for (const control of p.querySelectorAll<HTMLElement>(
+      '.popover__practice button, .popover__practice input',
+    )) {
+      control.scrollIntoView({ block: 'nearest' });
+      const c = control.getBoundingClientRect();
+      const hit = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2);
+      const name = control.getAttribute('aria-label') ?? control.textContent ?? control.tagName;
+      if (!hit || !(control === hit || control.contains(hit))) {
+        misses.push(`${name} in Options is covered by ${hit ? hit.tagName : 'nothing'}`);
+      }
+      if (c.left < r.left - 0.5 || c.right > r.right + 0.5) {
+        misses.push(`${name} runs out of Options (${Math.round(c.left)}–${Math.round(c.right)})`);
+      }
+    }
     return misses;
-  });
+  }, scrolled);
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
   return problems;
@@ -433,7 +697,7 @@ async function popoverProblems(page: Page): Promise<string[]> {
 
 /** Shows a view tab and waits until its score is drawn. */
 async function showTab(page: Page, tab: 'Score' | 'Sheet'): Promise<void> {
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: tab }).click();
+  await chooseView(page, tab);
   const panel = page.locator(tab === 'Score' ? '.ot-score-panel.scroll' : '.ot-score-panel.page');
   await expect(panel.locator('[data-testid="score-strip"] > svg')).toBeAttached({
     timeout: 20_000,
@@ -445,6 +709,9 @@ for (const variant of ['plain', 'crowded'] as const) {
   const crowded = variant === 'crowded';
   for (const size of crowded ? CROWDED_SIZES : IPAD_SIZES) {
     const label = `${size.width}×${size.height}`;
+    // Crowded, the page still scrolls at these sizes after the tempo, the metronome and the view
+    // switch moved into Options (ADR 0029: the bars and the panels' least heights).
+    const stillScrolls = crowded && CROWDED_STILL_SCROLLS.has(label);
     test(`the score and sheet views keep their room at ${label}, ${variant} (P5-09)`, async ({
       page,
     }) => {
@@ -471,7 +738,7 @@ for (const variant of ['plain', 'crowded'] as const) {
         await showTab(page, tab);
         // The page view lays its pages out again after a resize; wait for that to settle.
         await softly
-          .poll(() => layoutProblems(page, { tab, scroll: crowded, largePrint: crowded }), {
+          .poll(() => layoutProblems(page, { tab, scroll: stillScrolls, largePrint: crowded }), {
             message: `${label} ${variant} ${tab}`,
             timeout: 5_000,
           })
@@ -590,7 +857,7 @@ for (const size of [
     await expect(page.getByRole('timer')).toHaveCount(0, { timeout: 10_000 });
     await page.addStyleTag({ content: INSETS });
     await page.setViewportSize(size);
-    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Sheet' }).click();
+    await chooseView(page, 'Sheet');
     const panel = page.getByRole('region', { name: 'Your sheet music' });
     await expect(panel).toHaveAttribute('data-map', 'ready', { timeout: 30_000 });
     await page.getByRole('button', { name: 'Adjust bars' }).click();

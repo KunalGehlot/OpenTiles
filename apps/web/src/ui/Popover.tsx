@@ -37,7 +37,10 @@ export function Popover({
   const panelId = useId();
   // Lined up with its button, the panel may run past the window's edge: on a narrow window (⅓ of
   // an iPad) a button in the middle of a bar, or in a mirrored bar (left-handed layout), leaves no
-  // room on its side. Then it moves along until it fits, before it is painted.
+  // room on its side. Then it moves along until it fits, before it is painted. On a short window
+  // it ends above the window's bottom and scrolls inside (P5-09): under a tall bar (⅓ width, Large
+  // print) the stylesheet's limit alone would leave its last controls below the window.
+  const placeRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
     if (!open) return;
     const place = () => {
@@ -46,6 +49,13 @@ export function Popover({
       if (!p || !r) return;
       p.style.left = '';
       p.style.right = '';
+      // The height from the layout, not the box drawn (the panel opens with a small transform),
+      // and its contents' full height without lifting the cap, which would scroll it back to the
+      // top whenever it is placed again.
+      const top = r.getBoundingClientRect().top + p.offsetTop;
+      const room = window.innerHeight - EDGE - top;
+      const full = p.scrollHeight + (p.offsetHeight - p.clientHeight);
+      p.style.maxHeight = full > room ? `${Math.max(room, 96)}px` : '';
       const box = p.getBoundingClientRect();
       const width = document.documentElement.clientWidth;
       const shift =
@@ -54,10 +64,18 @@ export function Popover({
       p.style.left = `${box.left + shift - r.getBoundingClientRect().left}px`;
       p.style.right = 'auto';
     };
-    place();
+    placeRef.current = place;
     window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
+    return () => {
+      window.removeEventListener('resize', place);
+      placeRef.current = () => {};
+    };
   }, [open]);
+  // Placed again after every render while open: its contents can change meanwhile (on a compact
+  // window the practice controls come into it, or leave it when the window grows).
+  useLayoutEffect(() => {
+    if (open) placeRef.current();
+  });
 
   const close = () => {
     setOpen(false);
