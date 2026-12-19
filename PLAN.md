@@ -1052,6 +1052,10 @@ Record the outcome as an ADR in `docs/adr/` and tick it here.
 
 ## Changelog
 
+- **2026-12-19** — v0.10.1, a fix to the collections (P5-08): a rename saved without a change ends
+  like Cancel instead of leaving a focus move waiting for the next change; a delete moves the focus
+  only once the collection is gone; the error line clears when the learner makes another change, so
+  a second failure is announced again.
 - **2026-12-19** — v0.10.0, the library preview and collections (P5-08; ADR 0030). A library card
   previews its piece before it opens (key, time signature, tempo, bars, length, hands, range, a
   picture of its notes, the best result) without loading the engraver, the PDF or sounds; pieces

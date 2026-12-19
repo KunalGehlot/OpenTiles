@@ -136,17 +136,23 @@ export function Library() {
   // filter row's pressed button once the page shows the change (the heading when the row is gone).
   const focusFilter = useRef(false);
   const piecesHeading = useRef<HTMLHeadingElement>(null);
+  // A collection being deleted: the focus moves once the rows no longer have it.
+  const deleting = useRef<string | null>(null);
   useEffect(() => {
     if (!focusFilter.current || renamingTo.current !== null) return;
+    const gone = deleting.current;
+    if (gone !== null) {
+      if (collections.some((c) => sameCollection(c.name, gone))) return;
+      deleting.current = null;
+    }
     focusFilter.current = false;
     const chip = document.querySelector<HTMLButtonElement>(
       '.collection-filter button[aria-pressed="true"]',
     );
     (chip ?? piecesHeading.current)?.focus();
   });
+  // Cleared when the learner starts another change, so a second failure is announced again.
   const [collectionError, setCollectionError] = useState<string | null>(null);
-  // A later change that the library stores clears the line.
-  useEffect(() => setCollectionError(null), [items]);
   const collectionFailed = () =>
     setCollectionError(t('The collection could not be changed on this device.'));
   const visible = (items ?? []).filter(
@@ -578,9 +584,17 @@ export function Library() {
         }}
         onDelete={(name) => {
           setCollectionError(null);
+          deleting.current = name;
+          focusFilter.current = true;
           deleteCollection(name).then(
-            () => setShownCollection(null),
             () => {
+              // Done: the request is spent on All pieces even if a collection of that name is
+              // back by now, rather than wait for it to go.
+              deleting.current = null;
+              setShownCollection(null);
+            },
+            () => {
+              deleting.current = null;
               focusFilter.current = false;
               collectionFailed();
             },
@@ -621,6 +635,7 @@ export function Library() {
             onMoveFocus={(move) => {
               focusFilter.current = move;
             }}
+            onCollectionWrite={() => setCollectionError(null)}
             onCollectionError={collectionFailed}
             error={cardError && cardError.id === item.id ? cardError.message : null}
             onChooseSheet={chooseSheet}
@@ -636,6 +651,7 @@ function LibraryCard({
   collections,
   shownCollection,
   onMoveFocus,
+  onCollectionWrite,
   onCollectionError,
   error,
   onChooseSheet,
@@ -646,6 +662,7 @@ function LibraryCard({
   /** The collection the page shows, or null. */
   shownCollection: string | null;
   onMoveFocus: (move: boolean) => void;
+  onCollectionWrite: () => void;
   onCollectionError: () => void;
   error: string | null;
   onChooseSheet: (id: number) => void;
@@ -714,6 +731,7 @@ function LibraryCard({
           names={collections}
           shown={shownCollection}
           onMoveFocus={onMoveFocus}
+          onWrite={onCollectionWrite}
           onError={onCollectionError}
         />
         <button
